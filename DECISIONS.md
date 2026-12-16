@@ -3,6 +3,31 @@
 Defaults picked where the spec left something unspecified, and notable
 tradeoffs. Newest first.
 
+## Phase 2
+
+- **Diff log filename**: §2.3 says writes log to `logs/sync-YYYY-MM-DD.log`,
+  but that rule sits above both the migration and the live sync, which are
+  separate write runs. `lib/log.ts`'s `appendDiffLog(prefix, entries)` takes
+  a prefix so each gets its own file — `logs/migrate-YYYY-MM-DD.log` here,
+  `logs/sync-YYYY-MM-DD.log` (matching the spec's literal name) in Phase 3.
+- **"Only create a backup if there's something to change"**: computed from
+  the same dry-run plan `--apply` prints — if `totalCellChanges` is 0 *and*
+  no columns are missing, `--apply` prints "0 changes" and returns before
+  calling `backupJobsTab`, satisfying the idempotency check (apply twice →
+  second run backs up nothing and writes nothing).
+- **Header append is all-or-nothing per run, not per column**: when any of
+  the five §2.2 columns are missing, all of them get appended together in
+  one `values.update` call at the end of the current header row — simpler
+  than tracking column order independently, and harmless since matching is
+  by name, not position.
+- **Concurrent-edit guard (§2.3)**: `lib/google/writer.ts`'s
+  `verifyAndWriteCells` re-reads every target cell in one `batchGet`
+  immediately before writing, and only writes cells whose value still
+  equals what the change was computed from; mismatches are skipped and
+  returned to the caller to log, never silently retried or overwritten.
+  Both the migration (Phase 2) and the sync (Phase 3) write through this
+  one function, so the guard only needed writing and testing once.
+
 ## Phase 1
 
 - **Two distinct "notes" columns**: the sheet has both column J ("Why it

@@ -11,6 +11,7 @@ import {
 let nextRow = 2;
 function job(overrides: Partial<Job>): Job {
   return {
+    tab: "Jobs",
     rowIndex: nextRow++,
     num: "",
     company: "Acme",

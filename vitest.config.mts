@@ -10,5 +10,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    env: { SHEET_TAB: "Jobs", SHEET_TABS: "Jobs" },
   },
 });

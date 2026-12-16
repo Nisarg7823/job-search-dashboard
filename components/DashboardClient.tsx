@@ -214,7 +214,7 @@ export function DashboardClient() {
                         : false;
                       return (
                         <tr
-                          key={j.rowIndex}
+                          key={`${j.tab}:${j.rowIndex}`}
                           className="border-b border-neutral-100 dark:border-neutral-900"
                         >
                           <td className="px-3 py-2">
@@ -278,7 +278,7 @@ export function DashboardClient() {
                       : null;
                   return (
                     <li
-                      key={j.rowIndex}
+                      key={`${j.tab}:${j.rowIndex}`}
                       className="flex items-center justify-between gap-2 py-2 text-sm"
                     >
                       <RoleLink job={j} />
@@ -317,7 +317,7 @@ export function DashboardClient() {
               <ul className="divide-y divide-neutral-100 dark:divide-neutral-900">
                 {untouchedGood.map((j) => (
                   <li
-                    key={j.rowIndex}
+                    key={`${j.tab}:${j.rowIndex}`}
                     className="flex items-center justify-between gap-2 py-2 text-sm"
                   >
                     <RoleLink job={j} />

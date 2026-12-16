@@ -18,7 +18,7 @@ function List({ title, jobs }: { title: string; jobs: Job[] }) {
       ) : (
         <ul className="divide-y divide-neutral-100 dark:divide-neutral-900">
           {jobs.map((j) => (
-            <li key={j.rowIndex} className="py-2 text-sm">
+            <li key={`${j.tab}:${j.rowIndex}`} className="py-2 text-sm">
               {j.link ? (
                 <a href={j.link} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline">
                   {j.company}

@@ -3,6 +3,28 @@
 Defaults picked where the spec left something unspecified, and notable
 tradeoffs. Newest first.
 
+## Post-launch: Sent view and multi-tab
+
+- **Sent-folder view is Gmail-first** (`lib/sync/sent.ts`, `GET /api/sent`): it lists
+  everything in Sent for 2/7/30/120 days, independent of the sheet, because the sync can
+  only see mail to addresses already in a row. Status per thread: Replied (a later
+  non-auto-reply message from someone else) beats Bounced (mailer-daemon/postmaster)
+  beats Awaiting reply. Recipients are matched to rows by contact email. Results are cached
+  5 minutes in memory.
+- **Multiple tabs via `SHEET_TABS`** (default `Jobs,October,November,December`; the first
+  is primary). Each tab is parsed with its own header positions, so writes use that tab's
+  column indexes. Jobs, October, November and December number their rows sequentially
+  (1–137, 138+, 161+, 196–435), so nothing is double-counted. OpenLoop is not included
+  because its structure is different.
+- **Run-heading rows are not jobs**: a row without a Company (for example
+  `── Run date: 03-Dec-2026 ──`) is skipped by the parser and by the migration planner,
+  otherwise the planner would write "Not applied" into those rows.
+- **Migration is per tab with a backup per tab**, and widens a tab's grid first when it has
+  fewer columns than the five added ones need (December has 18 and needs 23).
+- **A non-primary tab that is not migrated yet is reported in the sync summary and skipped**
+  rather than aborting the run; the primary tab still fails loudly as before.
+- Row keys in the UI are `tab:row`, because row numbers now repeat across tabs.
+
 ## Phase 6
 
 - **`npm run sync:daily` (`scripts/sync-daily.ts`) uses `node-cron`**,

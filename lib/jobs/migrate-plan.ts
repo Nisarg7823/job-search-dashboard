@@ -1,6 +1,6 @@
 import { formatDDMonYYYY, istYear, parseFlexibleDate } from "../dates";
 import { extractEmailedDateFromNotes } from "./notes";
-import { ADDED_HEADERS, REQUIRED_HEADERS, buildHeaderIndex, requireHeaderIndex } from "./parse";
+import { ADDED_HEADERS, REQUIRED_HEADERS, buildHeaderIndex, isJobRow, requireHeaderIndex } from "./parse";
 import { classifyStatus } from "./status";
 
 export type StatusChange = { rowIndex: number; oldValue: string; newValue: string };
@@ -13,10 +13,6 @@ export type MigrationPlan = {
   emailedOnBackfills: EmailedOnBackfill[];
   totalCellChanges: number;
 };
-
-function isBlankRow(row: string[]): boolean {
-  return row.every((c) => !c || !c.toString().trim());
-}
 
 /** Pure planning step for `npm run migrate`: what would change, with no I/O. */
 export function computeMigrationPlan(headerRow: string[], rows: string[][]): MigrationPlan {
@@ -35,7 +31,7 @@ export function computeMigrationPlan(headerRow: string[], rows: string[][]): Mig
   const emailedOnBackfills: EmailedOnBackfill[] = [];
 
   rows.forEach((row, i) => {
-    if (isBlankRow(row)) return;
+    if (!isJobRow(row, headerIndex)) return;
     const rowIndex = i + 2;
 
     const rawStatus = (row[statusIdx] ?? "").toString().trim();

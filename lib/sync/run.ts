@@ -4,12 +4,29 @@ import { env } from "../env";
 import { getMyEmail } from "../google/gmail";
 import { readJobsSheet } from "../google/sheets";
 import { verifyAndWriteCells, type CellWrite } from "../google/writer";
-import { ADDED_HEADERS, REQUIRED_HEADERS, buildHeaderIndex, parseJobRow, requireHeaderIndex, type Job } from "../jobs/parse";
+import {
+  ADDED_HEADERS,
+  REQUIRED_HEADERS,
+  buildHeaderIndex,
+  parseJobRow,
+  requireHeaderIndex,
+  type Job,
+} from "../jobs/parse";
 import { appendDiffLog } from "../log";
 import { runInBatches } from "./batch";
 import { fetchEvidenceForJob } from "./evidence";
 import { matchJob } from "./matcher";
 import { loadSeenCache, saveSeenCache } from "./seen-cache";
+
+type TabContext = {
+  companyByRow: Map<number, string>;
+  statusCol: number;
+  emailedOnCol: number;
+  repliedOnCol: number;
+  followUpDueCol: number;
+  lastSyncedCol: number;
+  gmailThreadCol: number;
+};
 
 export type SyncSummary = {
   examined: number;
@@ -26,32 +43,6 @@ export type SyncSummary = {
 
 /** Runs the Gmail sync once: reads the sheet, matches evidence per job, writes only what changed (§Phase 3). */
 export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
-  const { headerRow, rows } = await readJobsSheet(auth);
-  const headerIndex = buildHeaderIndex(headerRow);
-  for (const name of REQUIRED_HEADERS) requireHeaderIndex(headerIndex, name);
-  for (const name of ADDED_HEADERS) {
-    if (!headerIndex.has(name.trim().toLowerCase())) {
-      throw new Error(`Column "${name}" is missing — run \`npm run migrate -- --apply\` first.`);
-    }
-  }
-
-  const jobs: Job[] = [];
-  rows.forEach((row, i) => {
-    const parsed = parseJobRow(row, headerIndex, i + 2);
-    if (parsed) jobs.push(parsed.job);
-  });
-
-  const candidates = jobs.filter((j) => j.contactEmails.length > 0);
-  const myEmail = (env.myEmail || (await getMyEmail(auth))).toLowerCase();
-  const seenCache = loadSeenCache();
-
-  const statusCol = requireHeaderIndex(headerIndex, "Status");
-  const emailedOnCol = requireHeaderIndex(headerIndex, "Emailed On");
-  const repliedOnCol = requireHeaderIndex(headerIndex, "Replied On");
-  const followUpDueCol = requireHeaderIndex(headerIndex, "Follow-up Due");
-  const lastSyncedCol = requireHeaderIndex(headerIndex, "Last Synced");
-  const gmailThreadCol = requireHeaderIndex(headerIndex, "Gmail Thread");
-
   const summary: SyncSummary = {
     examined: 0,
     emailedSet: 0,
@@ -65,12 +56,71 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
     logFile: null,
   };
 
+  const tabContexts = new Map<string, TabContext>();
+  const candidates: Job[] = [];
+
+  for (const [tabIndex, tab] of env.sheetTabs.entries()) {
+    const { headerRow, rows } = await readJobsSheet(auth, tab);
+    const headerIndex = buildHeaderIndex(headerRow);
+
+    const missingRequired = REQUIRED_HEADERS.filter(
+      (name) => !headerIndex.has(name.trim().toLowerCase()),
+    );
+    const missingAdded = ADDED_HEADERS.filter(
+      (name) => !headerIndex.has(name.trim().toLowerCase()),
+    );
+    const isPrimary = tabIndex === 0;
+
+    if (missingRequired.length > 0) {
+      if (isPrimary) requireHeaderIndex(headerIndex, missingRequired[0]);
+      summary.errors.push(
+        `Tab "${tab}": column "${missingRequired[0]}" not found, so the tab was skipped.`,
+      );
+      continue;
+    }
+    if (missingAdded.length > 0) {
+      const message = `Column "${missingAdded[0]}" is missing — run \`npm run migrate -- --apply\` first.`;
+      if (isPrimary) throw new Error(message);
+      summary.errors.push(`Tab "${tab}": ${message}`);
+      continue;
+    }
+
+    const companyCol = requireHeaderIndex(headerIndex, "Company");
+    const companyByRow = new Map<number, string>();
+    rows.forEach((row, i) => companyByRow.set(i + 2, (row[companyCol] ?? "").toString().trim()));
+
+    tabContexts.set(tab, {
+      companyByRow,
+      statusCol: requireHeaderIndex(headerIndex, "Status"),
+      emailedOnCol: requireHeaderIndex(headerIndex, "Emailed On"),
+      repliedOnCol: requireHeaderIndex(headerIndex, "Replied On"),
+      followUpDueCol: requireHeaderIndex(headerIndex, "Follow-up Due"),
+      lastSyncedCol: requireHeaderIndex(headerIndex, "Last Synced"),
+      gmailThreadCol: requireHeaderIndex(headerIndex, "Gmail Thread"),
+    });
+
+    rows.forEach((row, i) => {
+      const parsed = parseJobRow(row, headerIndex, i + 2, tab);
+      if (parsed && parsed.job.contactEmails.length > 0) candidates.push(parsed.job);
+    });
+  }
+
+  const myEmail = (env.myEmail || (await getMyEmail(auth))).toLowerCase();
+  const seenCache = loadSeenCache();
+
   const writes: CellWrite[] = [];
   const now = nowIso();
 
   await runInBatches(candidates, 10, async (job) => {
+    const ctx = tabContexts.get(job.tab) as TabContext;
     try {
-      const evidence = await fetchEvidenceForJob(auth, job.contactEmails, myEmail, env.gmailLookbackDays, seenCache);
+      const evidence = await fetchEvidenceForJob(
+        auth,
+        job.contactEmails,
+        myEmail,
+        env.gmailLookbackDays,
+        seenCache,
+      );
       const result = matchJob({
         job: {
           status: job.status,
@@ -86,10 +136,14 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
 
       let rowChanged = false;
 
-      if (result.emailedOn && (!job.emailedOn || result.emailedOn.getTime() !== job.emailedOn.getTime())) {
+      if (
+        result.emailedOn &&
+        (!job.emailedOn || result.emailedOn.getTime() !== job.emailedOn.getTime())
+      ) {
         writes.push({
           rowIndex: job.rowIndex,
-          columnIndex: emailedOnCol,
+          tab: job.tab,
+          columnIndex: ctx.emailedOnCol,
           expectedCurrent: job.emailedOn ? formatDDMonYYYY(job.emailedOn) : "",
           newValue: formatDDMonYYYY(result.emailedOn),
           column: "Emailed On",
@@ -98,10 +152,14 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
         rowChanged = true;
       }
 
-      if (result.repliedOn && (!job.repliedOn || result.repliedOn.getTime() !== job.repliedOn.getTime())) {
+      if (
+        result.repliedOn &&
+        (!job.repliedOn || result.repliedOn.getTime() !== job.repliedOn.getTime())
+      ) {
         writes.push({
           rowIndex: job.rowIndex,
-          columnIndex: repliedOnCol,
+          tab: job.tab,
+          columnIndex: ctx.repliedOnCol,
           expectedCurrent: job.repliedOn ? formatDDMonYYYY(job.repliedOn) : "",
           newValue: formatDDMonYYYY(result.repliedOn),
           column: "Replied On",
@@ -118,7 +176,8 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
       if (currentFollowUp !== nextFollowUp) {
         writes.push({
           rowIndex: job.rowIndex,
-          columnIndex: followUpDueCol,
+          tab: job.tab,
+          columnIndex: ctx.followUpDueCol,
           expectedCurrent: currentFollowUp,
           newValue: nextFollowUp,
           column: "Follow-up Due",
@@ -131,7 +190,8 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
       if (currentThread !== nextThread) {
         writes.push({
           rowIndex: job.rowIndex,
-          columnIndex: gmailThreadCol,
+          tab: job.tab,
+          columnIndex: ctx.gmailThreadCol,
           expectedCurrent: currentThread,
           newValue: nextThread,
           column: "Gmail Thread",
@@ -142,7 +202,8 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
       if (result.status && result.status !== job.status) {
         writes.push({
           rowIndex: job.rowIndex,
-          columnIndex: statusCol,
+          tab: job.tab,
+          columnIndex: ctx.statusCol,
           expectedCurrent: job.status,
           newValue: result.status,
           column: "Status",
@@ -154,7 +215,8 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
       if (rowChanged) {
         writes.push({
           rowIndex: job.rowIndex,
-          columnIndex: lastSyncedCol,
+          tab: job.tab,
+          columnIndex: ctx.lastSyncedCol,
           expectedCurrent: job.lastSynced ?? "",
           newValue: now,
           column: "Last Synced",
@@ -163,21 +225,23 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
 
       const finalStatus = result.status ?? job.status;
       const finalFollowUpDue = result.followUpDue;
-      if (finalStatus === "Emailed" && finalFollowUpDue && finalFollowUpDue.getTime() <= todayIst().getTime()) {
+      if (
+        finalStatus === "Emailed" &&
+        finalFollowUpDue &&
+        finalFollowUpDue.getTime() <= todayIst().getTime()
+      ) {
         summary.followUpsDueToday += 1;
       }
 
       summary.examined += 1;
     } catch (err) {
-      summary.errors.push(`${job.company || "(no company)"} (row ${job.rowIndex}): ${err instanceof Error ? err.message : String(err)}`);
+      summary.errors.push(
+        `${job.company || "(no company)"} (row ${job.rowIndex}): ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   });
 
   saveSeenCache(seenCache);
-
-  const companyByRow = new Map<number, string>();
-  const companyCol = requireHeaderIndex(headerIndex, "Company");
-  rows.forEach((row, i) => companyByRow.set(i + 2, (row[companyCol] ?? "").toString().trim()));
 
   const { applied, skipped } = await verifyAndWriteCells(auth, writes);
   summary.cellsWritten = applied.length;
@@ -187,7 +251,7 @@ export async function runSync(auth: OAuth2Client): Promise<SyncSummary> {
     "sync",
     applied.map((w) => ({
       rowIndex: w.rowIndex,
-      company: companyByRow.get(w.rowIndex),
+      company: `${tabContexts.get(w.tab ?? "")?.companyByRow.get(w.rowIndex) ?? ""} [${w.tab}]`,
       column: w.column ?? "",
       oldValue: w.expectedCurrent,
       newValue: w.newValue,

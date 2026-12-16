@@ -90,6 +90,7 @@ export async function runInteractiveAuth(): Promise<string> {
   const config = readCredentials();
 
   return await new Promise<string>((resolve, reject) => {
+    let redirectUri = "";
     const server = http.createServer((req, res) => {
       void (async () => {
         try {
@@ -112,10 +113,6 @@ export async function runInteractiveAuth(): Promise<string> {
             .end("<h1>Signed in.</h1><p>You can close this tab and return to the terminal.</p>");
           server.close();
 
-          const address = server.address();
-          const port = typeof address === "object" && address ? address.port : 0;
-          const redirectUri = `http://localhost:${port}`;
-
           const client = new OAuth2Client(config.client_id, config.client_secret, redirectUri);
           const { tokens } = await client.getToken({ code });
           client.setCredentials(tokens);
@@ -136,7 +133,7 @@ export async function runInteractiveAuth(): Promise<string> {
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
-      const redirectUri = `http://localhost:${port}`;
+      redirectUri = `http://localhost:${port}`;
       const client = new OAuth2Client(config.client_id, config.client_secret, redirectUri);
       const authUrl = client.generateAuthUrl({
         access_type: "offline",

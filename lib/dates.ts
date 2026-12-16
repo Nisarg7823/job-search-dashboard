@@ -1,8 +1,11 @@
 import { addDays as dateFnsAddDays } from "date-fns";
 import { fromZonedTime, formatInTimeZone } from "date-fns-tz";
-import { env } from "./env";
 
-export const IST_TZ = env.tzName || "Asia/Kolkata";
+// Hardcoded, not read from env: §6 Non-negotiables says "Everything in IST" —
+// this file is imported by client components too, which can't read server
+// env (TZ_NAME in .env.local is honored by lib/env.ts for the scripts/API
+// routes that use it, but the display timezone itself never varies).
+export const IST_TZ = "Asia/Kolkata";
 
 // Sheets/Excel serial dates count days from 1899-12-30 (serial 0), ignoring
 // timezone entirely — the integer part is a plain calendar date.

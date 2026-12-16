@@ -3,6 +3,26 @@
 Defaults picked where the spec left something unspecified, and notable
 tradeoffs. Newest first.
 
+## Phase 4
+
+- **Date ranges are `[start, end)`** — `end` exclusive — everywhere in
+  `lib/jobs/metrics.ts` and `lib/jobs/range.ts`. Keeps every comparison a
+  plain `>= / <` with no off-by-one risk at day boundaries, which matters
+  since every boundary here is an IST midnight, not a UTC one.
+  `GET /api/stats`'s `custom` range takes inclusive `from`/`to` calendar
+  dates from the query string and converts once, at the edge.
+- **`replyRate` and breakdown reply rates round to the nearest integer
+  percent** — the spec says "shown as %" without specifying precision;
+  whole percents read cleanest in a KPI card or a small breakdown table.
+- **`untouchedGood` and `followUpsDueToday` ignore the selected range
+  entirely** (§Phase 4 doesn't scope either to a range — they're both
+  "right now" questions: good-fit roles nobody's touched, and what's
+  overdue today), unlike `added`/`emailed`/`applied`/`replied`/`bounced`,
+  which are scoped to whatever range the dashboard has selected.
+- **`GET /api/stats` always returns the previous equal-length period's
+  metrics alongside the current one** (`previousEqualRange`), so Phase 5's
+  KPI cards can show the ▲/▼ without a second request.
+
 ## Phase 3
 
 - **"Same threads" reply evidence**: §3.2 says to also check replies "in

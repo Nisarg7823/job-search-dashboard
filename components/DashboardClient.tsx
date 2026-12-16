@@ -12,6 +12,7 @@ import { AllRolesTable } from "./AllRolesTable";
 import { CopyFollowUpButton } from "./CopyFollowUpButton";
 import { DailyActivityChart } from "./DailyActivityChart";
 import { KpiCard } from "./KpiCard";
+import { SentMailSection } from "./SentMailSection";
 import { SyncButton } from "./SyncButton";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -100,13 +101,6 @@ export function DashboardClient() {
       )
       .sort((a, b) => (a.followUpDue?.getTime() ?? 0) - (b.followUpDue?.getTime() ?? 0));
   }, [jobs, today]);
-
-  const emailsSent = useMemo(() => {
-    if (!jobs) return [];
-    return jobs
-      .filter((j) => j.emailedOn)
-      .sort((a, b) => (b.emailedOn?.getTime() ?? 0) - (a.emailedOn?.getTime() ?? 0));
-  }, [jobs]);
 
   const recentReplies = useMemo(() => {
     if (!jobs) return [];
@@ -267,58 +261,7 @@ export function DashboardClient() {
             {stats && <DailyActivityChart data={stats.dailySeries} />}
           </section>
 
-          <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-              Emails sent ({emailsSent.length})
-            </h2>
-            {emailsSent.length === 0 ? (
-              <p className="text-sm text-neutral-500">No emails detected yet — run Sync now.</p>
-            ) : (
-              <div className="max-h-96 overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-white text-left text-xs text-neutral-500 dark:bg-neutral-950">
-                    <tr>
-                      <th className="px-3 py-2 font-normal">Company / Role</th>
-                      <th className="px-3 py-2 font-normal">To</th>
-                      <th className="px-3 py-2 font-normal">Sent</th>
-                      <th className="px-3 py-2 font-normal">Status</th>
-                      <th className="px-3 py-2 font-normal">Thread</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900">
-                    {emailsSent.map((j) => (
-                      <tr key={j.rowIndex}>
-                        <td className="px-3 py-2">
-                          <RoleLink job={j} />
-                        </td>
-                        <td className="px-3 py-2 text-neutral-500">
-                          {j.contactEmails.join(", ") || "—"}
-                        </td>
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          {j.emailedOn ? formatDisplayDate(j.emailedOn) : ""}
-                        </td>
-                        <td className="px-3 py-2">{j.status}</td>
-                        <td className="px-3 py-2">
-                          {j.gmailThread ? (
-                            <a
-                              href={j.gmailThread}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 dark:text-blue-400"
-                            >
-                              Gmail ↗
-                            </a>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <SentMailSection />
 
           <section>
             <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">

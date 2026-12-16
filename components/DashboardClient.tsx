@@ -49,7 +49,6 @@ function RoleLink({ job }: { job: Job }) {
 
 export function DashboardClient() {
   const [jobs, setJobs] = useState<Job[] | null>(null);
-  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [range, setRange] = useState<NamedRange>("last30");
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +59,6 @@ export function DashboardClient() {
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? "Failed to load jobs");
     setJobs((body.jobs as JobDTO[]).map(parseClientJob));
-    setFetchedAt(body.fetchedAt);
   }, []);
 
   const loadStats = useCallback(async (r: NamedRange) => {
@@ -79,6 +77,18 @@ export function DashboardClient() {
   }, [loadJobs, loadStats, range]);
 
   const today = useMemo(() => new Date(), []);
+
+  const lastSyncedAt = useMemo(() => {
+    if (!jobs) return null;
+    const timestamps = jobs
+      .map((j) => (j.lastSynced ? new Date(j.lastSynced).getTime() : NaN))
+      .filter((t) => !Number.isNaN(t));
+    return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null;
+  }, [jobs]);
+
+  const SYNC_STALE_AFTER_MS = 26 * 60 * 60 * 1000;
+  const syncIsStale =
+    jobs !== null && (!lastSyncedAt || today.getTime() - lastSyncedAt.getTime() > SYNC_STALE_AFTER_MS);
 
   const followUpsDue = useMemo(() => {
     if (!jobs) return [];
@@ -120,8 +130,19 @@ export function DashboardClient() {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Job Search</h1>
-          <p className="text-xs text-neutral-500">
-            {fetchedAt ? `Synced ${formatDistanceToNow(new Date(fetchedAt), { addSuffix: true })}` : "Loading…"}
+          <p className="flex items-center gap-2 text-xs text-neutral-500">
+            <span>
+              {lastSyncedAt
+                ? `Last synced ${formatDistanceToNow(lastSyncedAt, { addSuffix: true })}`
+                : jobs
+                  ? "Never synced"
+                  : "Loading…"}
+            </span>
+            {syncIsStale && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                Sync is stale — run Sync now
+              </span>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">

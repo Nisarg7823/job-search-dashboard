@@ -3,6 +3,44 @@
 Defaults picked where the spec left something unspecified, and notable
 tradeoffs. Newest first.
 
+## Phase 5
+
+- **Whole page is a client component** (`components/DashboardClient.tsx`,
+  mounted from a trivial `app/page.tsx` server component), fetching
+  `/api/jobs` and `/api/stats` on load and on range change, rather than a
+  server-rendered page. Simpler for a single-user local tool with this
+  much client-side interactivity (range selector, search/filter/sort/
+  paginate, sync button, theme toggle) than threading server/client
+  boundaries through every section.
+- **Dark mode**: Tailwind v4's class-based `dark:` variant
+  (`@custom-variant dark (&:where(.dark, .dark *));`) plus a tiny inline
+  script in `app/layout.tsx` that resolves `localStorage.theme` or
+  `prefers-color-scheme` into an explicit `.light`/`.dark` class on
+  `<html>` *before* paint — the resolved class never matches what the
+  server rendered, so `<html>` carries `suppressHydrationWarning`
+  (the same pattern the `next-themes` package uses, reimplemented here
+  as five lines rather than adding the dependency).
+- **`lib/dates.ts` hardcodes `IST_TZ = "Asia/Kolkata"`** instead of
+  reading it from `lib/env.ts`: that module reads `.env.local` via
+  `node:fs`, which breaks when bundled into a client component. Since §6
+  Non-negotiables already pins everything to IST unconditionally, this
+  cost nothing — see Phase 1's "two notes columns" entry for the earlier
+  `lib/dates.ts` design; this only changes where the constant comes from.
+- **`lib/client/job.ts`** converts the `Job` DTO's date fields (ISO
+  strings over JSON) back into `Date`s on the client — the only
+  client-side "parsing" needed, since every ISO string already encodes
+  the correct UTC instant and `lib/dates.ts`'s IST-aware formatting works
+  the same on parsed dates regardless of where they were parsed.
+- **No unit tests for the UI components** — consistent with §Non-negotiable
+  4 ("business logic is pure and unit-tested; API routes are thin") and
+  Phase 5's own Checks, which call for a manual spot-check against the
+  real sheet and a Lighthouse pass, not component tests. Verified instead
+  by running the dev server and exercising search/filter/sort/CSV export/
+  theme toggle in a real browser against fixture data (no Google
+  credentials exist in this environment to test the real data path).
+- **"Synced by last-write time" vs. "stale after 26h" warning chip**:
+  deferred to Phase 6, which is where the spec places it.
+
 ## Phase 4
 
 - **Date ranges are `[start, end)`** — `end` exclusive — everywhere in

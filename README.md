@@ -78,7 +78,7 @@ Then open `http://localhost:3000`.
 | `SHEET_ID`             | (the project's sheet)        | The Google Sheet to read/write.                                         |
 | `SHEET_TAB`            | `Jobs`                        | The tab name within that sheet.                                        |
 | `TZ_NAME`              | `Asia/Kolkata`                 | Timezone everything is computed and displayed in. Also used by `sync:daily` to interpret `SYNC_CRON`. |
-| `FOLLOWUP_DAYS`        | `5`                            | How many days after `Emailed On` with no reply before a row shows up under "Follow-ups due". To change it, edit this value and restart the app / re-run sync. |
+| `FOLLOWUP_DAYS`        | `7`                            | How many days after `Emailed On` with no reply before a row shows up under "Follow-ups due". To change it, edit this value and restart the app / re-run sync. |
 | `SYNC_CRON`            | `0 9 * * *`                    | Cron expression for the daily sync (5-field, minute hour day month weekday), interpreted in `TZ_NAME`. To change the sync time, edit this and restart `sync:daily` (or `start:all`). |
 | `GMAIL_LOOKBACK_DAYS`  | `120`                          | How far back in Gmail to search for evidence per contact.               |
 | `MY_EMAIL`             | (blank; backfilled by `npm run auth`) | Your own address, used to filter out "replies" that are actually messages you sent. |

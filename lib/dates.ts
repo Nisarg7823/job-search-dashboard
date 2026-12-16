@@ -117,6 +117,11 @@ export function istDateKey(date: Date): string {
   return formatInTimeZone(date, IST_TZ, "yyyy-MM-dd");
 }
 
+/** The calendar year a given instant falls on, in IST. */
+export function istYear(date: Date): number {
+  return Number(formatInTimeZone(date, IST_TZ, "yyyy"));
+}
+
 /** The IST-midnight instant for the calendar day a given instant falls on. */
 export function startOfIstDay(date: Date = new Date()): Date {
   return fromZonedTime(`${istDateKey(date)}T00:00:00`, IST_TZ);

@@ -3,6 +3,30 @@
 Defaults picked where the spec left something unspecified, and notable
 tradeoffs. Newest first.
 
+## Phase 6
+
+- **`npm run sync:daily` (`scripts/sync-daily.ts`) uses `node-cron`**,
+  scheduling `runSync` on `SYNC_CRON` interpreted in `TZ_NAME`, plus one
+  immediate run on startup so a freshly started (or restarted) process
+  gives feedback right away rather than waiting for the next cron tick.
+  It's a long-running process, wired into `npm run start:all` alongside
+  `next start` via `concurrently` (already scripted in `package.json`
+  since Phase 0). `SETUP.md` documents the OS-scheduler alternative
+  (launchd/cron/Task Scheduler running `npm run sync` directly) for
+  anyone who'd rather not keep a long-running Node process around.
+- **Stale-sync chip** computed from the actual data, not the API
+  response's fetch time: `DashboardClient` takes `max(job.lastSynced)`
+  across every row and flags it stale past 26h (or if no row has ever
+  been synced). This is the real signal the spec's "last sync older than
+  26 hours" warning is about — the sheet's own `Last Synced` column —
+  rather than how recently the dashboard itself last called `/api/jobs`
+  (which the in-memory 60s cache in `lib/jobs/cache.ts` already surfaces
+  separately as "last synced ... ago" wording next to it).
+- **README.md** documents every npm script, every `.env.local` variable
+  and what changing it does, how to restore from a `migrate -- --apply`
+  backup tab, and troubleshooting beyond the Google-auth issues already
+  in `SETUP.md`.
+
 ## Phase 5
 
 - **Whole page is a client component** (`components/DashboardClient.tsx`,

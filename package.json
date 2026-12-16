@@ -1,0 +1,47 @@
+{
+  "name": "job-search-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "auth": "tsx scripts/auth.ts",
+    "migrate": "tsx scripts/migrate.ts",
+    "sync": "tsx scripts/sync.ts",
+    "sync:daily": "tsx scripts/sync-daily.ts",
+    "start:all": "concurrently -n next,sync -c blue,green \"npm:start\" \"npm:sync:daily\""
+  },
+  "dependencies": {
+    "concurrently": "^10.1.0",
+    "date-fns": "^4.4.0",
+    "date-fns-tz": "^3.2.0",
+    "dotenv": "^18.0.10",
+    "google-auth-library": "^11.4.1",
+    "googleapis": "^191.0.0",
+    "next": "15.5.31",
+    "node-cron": "^4.6.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "recharts": "^3.11.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22.20.8",
+    "@types/node-cron": "^3.0.11",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.31",
+    "prettier": "^3.10.3",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "tailwindcss": "^4",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

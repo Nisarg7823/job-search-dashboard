@@ -1,5 +1,6 @@
 import { google, gmail_v1 } from "googleapis";
 import type { OAuth2Client } from "google-auth-library";
+import { parseAddressList } from "../sync/addresses";
 import { withBackoff } from "./retry";
 
 export function getGmailClient(auth: OAuth2Client): gmail_v1.Gmail {
@@ -30,6 +31,7 @@ export type FetchedMessage = {
   threadId: string;
   date: Date;
   from: string;
+  to: string[];
   headers: Record<string, string>;
   subject: string;
   bodySnippet: string;
@@ -78,6 +80,7 @@ function toFetchedMessage(message: gmail_v1.Schema$Message): FetchedMessage {
     threadId: message.threadId ?? "",
     date: new Date(internalDate),
     from: extractEmailAddress(headers["from"] ?? ""),
+    to: parseAddressList(`${headers["to"] ?? ""}, ${headers["cc"] ?? ""}`),
     headers,
     subject: headers["subject"] ?? "",
     bodySnippet,

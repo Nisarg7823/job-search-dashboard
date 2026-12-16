@@ -94,7 +94,7 @@ export async function runInteractiveAuth(): Promise<string> {
       void (async () => {
         try {
           if (!req.url) return;
-          const url = new URL(req.url, "http://127.0.0.1");
+          const url = new URL(req.url, "http://localhost");
           const code = url.searchParams.get("code");
           const error = url.searchParams.get("error");
           if (error) {
@@ -114,7 +114,7 @@ export async function runInteractiveAuth(): Promise<string> {
 
           const address = server.address();
           const port = typeof address === "object" && address ? address.port : 0;
-          const redirectUri = `http://127.0.0.1:${port}`;
+          const redirectUri = `http://localhost:${port}`;
 
           const client = new OAuth2Client(config.client_id, config.client_secret, redirectUri);
           const { tokens } = await client.getToken({ code });
@@ -136,7 +136,7 @@ export async function runInteractiveAuth(): Promise<string> {
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
-      const redirectUri = `http://127.0.0.1:${port}`;
+      const redirectUri = `http://localhost:${port}`;
       const client = new OAuth2Client(config.client_id, config.client_secret, redirectUri);
       const authUrl = client.generateAuthUrl({
         access_type: "offline",

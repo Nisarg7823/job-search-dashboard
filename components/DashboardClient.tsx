@@ -88,14 +88,25 @@ export function DashboardClient() {
 
   const SYNC_STALE_AFTER_MS = 26 * 60 * 60 * 1000;
   const syncIsStale =
-    jobs !== null && (!lastSyncedAt || today.getTime() - lastSyncedAt.getTime() > SYNC_STALE_AFTER_MS);
+    jobs !== null &&
+    (!lastSyncedAt || today.getTime() - lastSyncedAt.getTime() > SYNC_STALE_AFTER_MS);
 
   const followUpsDue = useMemo(() => {
     if (!jobs) return [];
     return jobs
-      .filter((j) => j.status === "Emailed" && j.followUpDue && j.followUpDue.getTime() <= today.getTime())
+      .filter(
+        (j) =>
+          j.status === "Emailed" && j.followUpDue && j.followUpDue.getTime() <= today.getTime(),
+      )
       .sort((a, b) => (a.followUpDue?.getTime() ?? 0) - (b.followUpDue?.getTime() ?? 0));
   }, [jobs, today]);
+
+  const emailsSent = useMemo(() => {
+    if (!jobs) return [];
+    return jobs
+      .filter((j) => j.emailedOn)
+      .sort((a, b) => (b.emailedOn?.getTime() ?? 0) - (a.emailedOn?.getTime() ?? 0));
+  }, [jobs]);
 
   const recentReplies = useMemo(() => {
     if (!jobs) return [];
@@ -165,7 +176,10 @@ export function DashboardClient() {
       {loading && !jobs ? (
         <div className="space-y-4">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-lg bg-neutral-100 dark:bg-neutral-900" />
+            <div
+              key={i}
+              className="h-24 animate-pulse rounded-lg bg-neutral-100 dark:bg-neutral-900"
+            />
           ))}
         </div>
       ) : (
@@ -177,7 +191,9 @@ export function DashboardClient() {
           )}
 
           <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Follow-ups due</h2>
+            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+              Follow-ups due
+            </h2>
             {followUpsDue.length === 0 ? (
               <p className="text-sm text-neutral-500">No follow-ups due today.</p>
             ) : (
@@ -199,21 +215,35 @@ export function DashboardClient() {
                       const daysSince = j.emailedOn
                         ? Math.round((today.getTime() - j.emailedOn.getTime()) / 86_400_000)
                         : null;
-                      const overdue = j.followUpDue ? j.followUpDue.getTime() < today.getTime() : false;
+                      const overdue = j.followUpDue
+                        ? j.followUpDue.getTime() < today.getTime()
+                        : false;
                       return (
-                        <tr key={j.rowIndex} className="border-b border-neutral-100 dark:border-neutral-900">
+                        <tr
+                          key={j.rowIndex}
+                          className="border-b border-neutral-100 dark:border-neutral-900"
+                        >
                           <td className="px-3 py-2">
                             <RoleLink job={j} />
                           </td>
                           <td className="px-3 py-2">{j.contactEmails[0] ?? "—"}</td>
-                          <td className="px-3 py-2">{j.emailedOn ? formatDisplayDate(j.emailedOn) : "—"}</td>
+                          <td className="px-3 py-2">
+                            {j.emailedOn ? formatDisplayDate(j.emailedOn) : "—"}
+                          </td>
                           <td className="px-3 py-2">{daysSince ?? "—"}</td>
-                          <td className={`px-3 py-2 ${overdue ? "font-medium text-rose-600 dark:text-rose-400" : ""}`}>
+                          <td
+                            className={`px-3 py-2 ${overdue ? "font-medium text-rose-600 dark:text-rose-400" : ""}`}
+                          >
                             {j.followUpDue ? formatDisplayDate(j.followUpDue) : "—"}
                           </td>
                           <td className="px-3 py-2">
                             {j.gmailThread && (
-                              <a href={j.gmailThread} target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400">
+                              <a
+                                href={j.gmailThread}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-blue-600 dark:text-blue-400"
+                              >
                                 Gmail ↗
                               </a>
                             )}
@@ -231,12 +261,69 @@ export function DashboardClient() {
           </section>
 
           <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Daily activity</h2>
+            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+              Daily activity
+            </h2>
             {stats && <DailyActivityChart data={stats.dailySeries} />}
           </section>
 
           <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Recent replies</h2>
+            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+              Emails sent ({emailsSent.length})
+            </h2>
+            {emailsSent.length === 0 ? (
+              <p className="text-sm text-neutral-500">No emails detected yet — run Sync now.</p>
+            ) : (
+              <div className="max-h-96 overflow-y-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-white text-left text-xs text-neutral-500 dark:bg-neutral-950">
+                    <tr>
+                      <th className="px-3 py-2 font-normal">Company / Role</th>
+                      <th className="px-3 py-2 font-normal">To</th>
+                      <th className="px-3 py-2 font-normal">Sent</th>
+                      <th className="px-3 py-2 font-normal">Status</th>
+                      <th className="px-3 py-2 font-normal">Thread</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900">
+                    {emailsSent.map((j) => (
+                      <tr key={j.rowIndex}>
+                        <td className="px-3 py-2">
+                          <RoleLink job={j} />
+                        </td>
+                        <td className="px-3 py-2 text-neutral-500">
+                          {j.contactEmails.join(", ") || "—"}
+                        </td>
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          {j.emailedOn ? formatDisplayDate(j.emailedOn) : ""}
+                        </td>
+                        <td className="px-3 py-2">{j.status}</td>
+                        <td className="px-3 py-2">
+                          {j.gmailThread ? (
+                            <a
+                              href={j.gmailThread}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 dark:text-blue-400"
+                            >
+                              Gmail ↗
+                            </a>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section>
+            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+              Recent replies
+            </h2>
             {recentReplies.length === 0 ? (
               <p className="text-sm text-neutral-500">No replies yet.</p>
             ) : (
@@ -247,16 +334,24 @@ export function DashboardClient() {
                       ? Math.round((j.repliedOn.getTime() - j.emailedOn.getTime()) / 86_400_000)
                       : null;
                   return (
-                    <li key={j.rowIndex} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <li
+                      key={j.rowIndex}
+                      className="flex items-center justify-between gap-2 py-2 text-sm"
+                    >
                       <RoleLink job={j} />
                       <span className="shrink-0 text-xs text-neutral-500">
-                        {j.repliedOn ? formatDisplayDate(j.repliedOn) : ""} · {days != null ? `${days}d` : ""} ·{" "}
-                        {j.status}
+                        {j.repliedOn ? formatDisplayDate(j.repliedOn) : ""} ·{" "}
+                        {days != null ? `${days}d` : ""} · {j.status}
                         {j.gmailThread && (
                           <>
                             {" "}
                             ·{" "}
-                            <a href={j.gmailThread} target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400">
+                            <a
+                              href={j.gmailThread}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 dark:text-blue-400"
+                            >
                               Gmail ↗
                             </a>
                           </>
@@ -270,13 +365,18 @@ export function DashboardClient() {
           </section>
 
           <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Untouched good roles</h2>
+            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+              Untouched good roles
+            </h2>
             {untouchedGood.length === 0 ? (
               <p className="text-sm text-neutral-500">Nothing good-fit left untouched.</p>
             ) : (
               <ul className="divide-y divide-neutral-100 dark:divide-neutral-900">
                 {untouchedGood.map((j) => (
-                  <li key={j.rowIndex} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <li
+                    key={j.rowIndex}
+                    className="flex items-center justify-between gap-2 py-2 text-sm"
+                  >
                     <RoleLink job={j} />
                     <span className="shrink-0 text-xs text-neutral-500">
                       {j.fit} · {j.contactEmails.length > 0 ? "has contact" : "no contact"}
@@ -289,7 +389,9 @@ export function DashboardClient() {
 
           {stats && (
             <section>
-              <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">Breakdowns</h2>
+              <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                Breakdowns
+              </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {(["fit", "track", "source", "workMode"] as const).map((field) => (
                   <BreakdownTable key={field} title={field} rows={stats.breakdowns[field]} />
@@ -299,7 +401,9 @@ export function DashboardClient() {
           )}
 
           <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">All roles</h2>
+            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+              All roles
+            </h2>
             {jobs && <AllRolesTable jobs={jobs} />}
           </section>
         </div>
@@ -322,7 +426,12 @@ function KpiCardGroup({ current, previous }: { current: Metrics; previous: Metri
       <KpiCard label="Applied" value={current.applied} delta={current.applied - previous.applied} />
       <KpiCard label="Replied" value={current.replied} delta={current.replied - previous.replied} />
       <KpiCard label="Bounced" value={current.bounced} delta={current.bounced - previous.bounced} />
-      <KpiCard label="Reply rate" value={current.replyRate} delta={current.replyRate - previous.replyRate} suffix="%" />
+      <KpiCard
+        label="Reply rate"
+        value={current.replyRate}
+        delta={current.replyRate - previous.replyRate}
+        suffix="%"
+      />
     </>
   );
 }

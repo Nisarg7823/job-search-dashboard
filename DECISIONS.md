@@ -3,6 +3,47 @@
 Defaults picked where the spec left something unspecified, and notable
 tradeoffs. Newest first.
 
+## Phase 3
+
+- **"Same threads" reply evidence**: §3.2 says to also check replies "in
+  the same threads" as the sent evidence. Implemented by fetching the full
+  thread (`gmail.users.threads.get`) for every thread a sent message
+  belongs to, and treating every message in it not sent by me as a
+  candidate reply — this also naturally covers a reply from a different
+  person at the same company replying on the original thread, without
+  needing a separate domain query to catch it. The `from:<email>` and
+  `from:*@<domain>` text queries then catch replies in *other* threads
+  (e.g. the recruiter replied by starting a new email rather than hitting
+  Reply).
+- **Sync assumes Phase 2 migration already ran**: `runSync` throws a clear
+  error naming the missing column if any §2.2 column isn't on the sheet
+  yet, telling the user to run `npm run migrate -- --apply` first, rather
+  than trying to normalize Status itself. This matches the spec's own
+  run order (migrate once, then sync) and keeps "classify this raw text"
+  logic in one place (`lib/jobs/status.ts`, used by both, but only
+  migrate ever writes a non-canonical Status cell back to canonical).
+- **`Last Synced` is written only when something else on the row
+  changed** (§3.6's own clarification) — `runSync` tracks a `rowChanged`
+  flag per job and skips the `Last Synced` write otherwise, which is what
+  makes "second run → 0 cells written" literally true rather than "0
+  cells written except timestamps."
+- **Bounce detection is existence-only**: a contact address counts as
+  bounced if `from:(mailer-daemon OR postmaster) ... "<email>"` returns
+  *any* message — no attempt to parse bounce-message MIME structure for
+  the exact failed recipient. Good enough fidelity for personal-scale use
+  and keeps the Gmail-facing code simple; `lib/sync/matcher.ts` itself
+  only ever sees a boolean per contact, which is what's unit-tested.
+- **Rejection detection only runs on the first qualifying reply**, not
+  every message in a thread — matches §3.4's framing ("the reply body")
+  and keeps "first reply decides Replied vs Rejected" unambiguous.
+- **`.cache/gmail-seen.json` caches parsed message detail, not query
+  results** — Gmail search (`messages.list`/`threads.get`) always runs
+  fresh (new messages can appear), but a message ID already in the cache
+  skips a second `messages.get` call. Speeds up repeat runs without
+  risking stale search results.
+- **Diff log**: sync writes to `logs/sync-YYYY-MM-DD.log` via the same
+  `appendDiffLog` migrate uses (see Phase 2's note on the log filename).
+
 ## Phase 2
 
 - **Diff log filename**: §2.3 says writes log to `logs/sync-YYYY-MM-DD.log`,

@@ -3,6 +3,34 @@
 Defaults picked where the spec left something unspecified, and notable
 tradeoffs. Newest first.
 
+## Phase 1
+
+- **Two distinct "notes" columns**: the sheet has both column J ("Why it
+  fits / notes") and column Q ("Notes"), but the spec's `Job` type sketch
+  only lists one `notes` field. They mean different things — J is fit
+  rationale, Q is where sync evidence and action notes like "emailed
+  Nischay 16-Dec" or "bounced" live, and §4.1's status-hint scanning and
+  Phase 2/3's note-based backfilling both mean column Q specifically.
+  Conflating them would make status inference read fit commentary by
+  accident, so `Job` has both `whyItFits` (col J) and `notes` (col Q).
+- **Sheets read uses `valueRenderOption: UNFORMATTED_VALUE`**: returns
+  dates as raw serial numbers instead of locale-formatted strings,
+  sidestepping locale ambiguity (is "03-04-2026" March 4 or April 3?) for
+  every date column. `parseFlexibleDate` accepts both forms either way,
+  so manually-typed sheet cells and API-read cells both work.
+- **2-digit years** (`16-Dec-26`) resolve as `2000 + yy`. Fine through
+  2099, and this sheet only ever holds recent job-search dates.
+- **Required-header check**: `getJobs` (`lib/jobs/cache.ts`) checks every
+  §2.1 header exists before parsing any row, via `requireHeaderIndex`,
+  and throws a `MissingHeaderError` naming the missing column — satisfies
+  "fail with a clear error naming it" from §2.1.
+- **60s sheet cache**: a module-level variable in `lib/jobs/cache.ts`
+  (not a file-based cache under `.cache/`, despite `.env.example`'s
+  comment about a cache file) — it's simpler, and a dev server / single
+  Node process is the only thing this project runs locally. `?fresh=1`
+  (wired into `GET /api/jobs`) bypasses it. `.cache/` on disk is reserved
+  for Phase 3's `gmail-seen.json` dedupe file instead.
+
 ## Phase 0
 
 - **Repo name / visibility**: `job-search-dashboard`, public on GitHub, per

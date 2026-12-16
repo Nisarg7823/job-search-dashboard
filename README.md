@@ -15,6 +15,8 @@ write-safety rules this follows.
   a fixed set of canonical statuses (`Not applied`, `Emailed`, `Applied`,
   `Replied`, `Bounced`, `Skipped`, `On hold`, `Closed`, `Interview`,
   `Offer`), inferring from free-text `Notes` where `Status` is blank.
+- Reads every tab listed in `SHEET_TABS` (monthly tabs included); run-heading rows such as `── Run date … ──` are ignored. Each tab keeps its own columns; migration adds the five sync columns to each one, with a per-tab backup first.
+- A **Sent mail** table built straight from Gmail's Sent folder (2 / 7 / 30 / 120 days) shows every mail you sent, whether or not it is in the sheet, with Replied / Bounced / Awaiting reply status and the matching company when the recipient is in a tab.
 - Syncs against Gmail (read-only): for each row's contact email(s), finds
   the earliest sent message (→ `Emailed On`), any qualifying reply (→
   `Replied On`, Gmail thread link), and whether every contact bounced (→
@@ -76,7 +78,8 @@ Then open `http://localhost:3000`.
 | Variable              | Default                      | What it controls                                                        |
 | ---------------------- | ----------------------------- | ------------------------------------------------------------------------ |
 | `SHEET_ID`             | (the project's sheet)        | The Google Sheet to read/write.                                         |
-| `SHEET_TAB`            | `Jobs`                        | The tab name within that sheet.                                        |
+| `SHEET_TAB`            | `Jobs`                        | The primary tab (used when `SHEET_TABS` is not set).                    |
+| `SHEET_TABS`           | `Jobs,October,November,December` | Comma-separated tabs that are read and synced. The first is the primary tab. Add a new month here when you start it, then run `npm run migrate -- --apply` once. |
 | `TZ_NAME`              | `Asia/Kolkata`                 | Timezone everything is computed and displayed in. Also used by `sync:daily` to interpret `SYNC_CRON`. |
 | `FOLLOWUP_DAYS`        | `7`                            | How many days after `Emailed On` with no reply before a row shows up under "Follow-ups due". To change it, edit this value and restart the app / re-run sync. |
 | `SYNC_CRON`            | `0 9 * * *`                    | Cron expression for the daily sync (5-field, minute hour day month weekday), interpreted in `TZ_NAME`. To change the sync time, edit this and restart `sync:daily` (or `start:all`). |

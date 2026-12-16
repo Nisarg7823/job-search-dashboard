@@ -19,9 +19,21 @@ function readNumber(name: string, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+const sheetTab = process.env.SHEET_TAB ?? "Jobs";
+
+function readTabs(): string[] {
+  const listed = (process.env.SHEET_TABS ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  return listed.length > 0 ? listed : [sheetTab];
+}
+
 export const env = {
   sheetId: process.env.SHEET_ID ?? "",
-  sheetTab: process.env.SHEET_TAB ?? "Jobs",
+  sheetTab,
+  /** Every tab that is read and synced; the first is the primary tab. */
+  sheetTabs: readTabs(),
   tzName: process.env.TZ_NAME ?? "Asia/Kolkata",
   followUpDays: readNumber("FOLLOWUP_DAYS", 5),
   syncCron: process.env.SYNC_CRON ?? "0 9 * * *",

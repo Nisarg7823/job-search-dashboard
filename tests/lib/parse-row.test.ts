@@ -56,4 +56,15 @@ describe("parseJobRow", () => {
     expect(result.job.dateAdded).toBeNull();
     expect(result.warnings.length).toBe(1);
   });
+
+  it("skips divider rows that have no company, such as monthly-tab run headings", () => {
+    const divider = HEADER_ROW.map(() => "");
+    divider[0] = "── Run date: 03-Dec-2026 (Run 10) ──";
+    expect(parseJobRow(divider, buildHeaderIndex(HEADER_ROW), 3)).toBeNull();
+  });
+
+  it("records which tab the row came from", () => {
+    const parsed = parseJobRow(rowFor({ Company: "Acme", Role: "SDE" }), buildHeaderIndex(HEADER_ROW), 5, "December");
+    expect(parsed?.job.tab).toBe("December");
+  });
 });

@@ -3,9 +3,16 @@ import type { OAuth2Client } from "google-auth-library";
 
 const batchGet = vi.fn();
 const batchUpdate = vi.fn();
+const valuesUpdate = vi.fn();
+const sheetsBatchUpdate = vi.fn();
+const spreadsheetsGet = vi.fn();
 const getSheetsClientMock = vi.fn();
 getSheetsClientMock.mockImplementation(() => ({
-  spreadsheets: { values: { batchGet, batchUpdate } },
+  spreadsheets: {
+    get: spreadsheetsGet,
+    batchUpdate: sheetsBatchUpdate,
+    values: { batchGet, batchUpdate, update: valuesUpdate },
+  },
 }));
 
 vi.mock("@/lib/google/sheets", () => ({
@@ -64,5 +71,59 @@ describe("verifyAndWriteCells", () => {
     expect(applied).toHaveLength(0);
     expect(skipped).toHaveLength(0);
     expect(batchGet).not.toHaveBeenCalled();
+  });
+
+  it("reads and writes each cell on the tab named in the write", async () => {
+    batchGet.mockResolvedValue({ data: { valueRanges: [{ values: [[""]] }, { values: [[""]] }] } });
+    batchUpdate.mockResolvedValue({});
+
+    const { verifyAndWriteCells } = await import("@/lib/google/writer");
+    await verifyAndWriteCells(fakeAuth, [
+      { tab: "December", rowIndex: 4, columnIndex: 18, expectedCurrent: "", newValue: "03-Dec-2026" },
+      { tab: "November", rowIndex: 9, columnIndex: 19, expectedCurrent: "", newValue: "x" },
+    ]);
+
+    expect(batchGet.mock.calls[0][0].ranges).toEqual(["December!S4:S4", "November!T9:T9"]);
+    const data = batchUpdate.mock.calls[0][0].requestBody.data;
+    expect(data.map((d: { range: string }) => d.range)).toEqual(["December!S4", "November!T9"]);
+  });
+});
+
+describe("appendHeaderColumns", () => {
+  beforeEach(() => {
+    valuesUpdate.mockReset();
+    sheetsBatchUpdate.mockReset();
+    spreadsheetsGet.mockReset();
+  });
+
+  it("adds grid columns first when the tab is too narrow for the new headers", async () => {
+    spreadsheetsGet.mockResolvedValue({
+      data: { sheets: [{ properties: { title: "December", sheetId: 77, gridProperties: { columnCount: 18 } } }] },
+    });
+    sheetsBatchUpdate.mockResolvedValue({});
+    valuesUpdate.mockResolvedValue({});
+
+    const { appendHeaderColumns } = await import("@/lib/google/writer");
+    await appendHeaderColumns(fakeAuth, 18, ["A", "B", "C", "D", "E"], "December");
+
+    expect(sheetsBatchUpdate.mock.calls[0][0].requestBody.requests[0].appendDimension).toEqual({
+      sheetId: 77,
+      dimension: "COLUMNS",
+      length: 5,
+    });
+    expect(valuesUpdate.mock.calls[0][0].range).toBe("December!S1:W1");
+  });
+
+  it("does not touch the grid when the tab is already wide enough", async () => {
+    spreadsheetsGet.mockResolvedValue({
+      data: { sheets: [{ properties: { title: "Jobs", sheetId: 1, gridProperties: { columnCount: 27 } } }] },
+    });
+    valuesUpdate.mockResolvedValue({});
+
+    const { appendHeaderColumns } = await import("@/lib/google/writer");
+    await appendHeaderColumns(fakeAuth, 17, ["A", "B"], "Jobs");
+
+    expect(sheetsBatchUpdate).not.toHaveBeenCalled();
+    expect(valuesUpdate.mock.calls[0][0].range).toBe("Jobs!R1:S1");
   });
 });

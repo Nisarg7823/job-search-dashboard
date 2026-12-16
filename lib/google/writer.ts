@@ -6,6 +6,8 @@ import { columnLetter } from "./a1";
 import { getSheetsClient } from "./sheets";
 
 export type CellWrite = {
+  /** Tab the cell is on; defaults to the primary tab. */
+  tab?: string;
   rowIndex: number; // 2-based sheet row
   columnIndex: number; // 0-based column index
   expectedCurrent: string; // value this change was computed from
@@ -30,11 +32,10 @@ export async function verifyAndWriteCells(
 
   const sheets = getSheetsClient(auth);
   const spreadsheetId = requireSheetId();
-  const tab = env.sheetTab;
 
   const ranges = writes.map((w) => {
     const col = columnLetter(w.columnIndex);
-    return `${tab}!${col}${w.rowIndex}:${col}${w.rowIndex}`;
+    return `${w.tab ?? env.sheetTab}!${col}${w.rowIndex}:${col}${w.rowIndex}`;
   });
   const res = await sheets.spreadsheets.values.batchGet({
     spreadsheetId,
@@ -62,7 +63,7 @@ export async function verifyAndWriteCells(
       requestBody: {
         valueInputOption: "RAW",
         data: applied.map((w) => ({
-          range: `${tab}!${columnLetter(w.columnIndex)}${w.rowIndex}`,
+          range: `${w.tab ?? env.sheetTab}!${columnLetter(w.columnIndex)}${w.rowIndex}`,
           values: [[w.newValue]],
         })),
       },
@@ -72,12 +73,30 @@ export async function verifyAndWriteCells(
   return { applied, skipped };
 }
 
-/** Appends header names starting at `startIndex0` (0-based) to row 1. */
-export async function appendHeaderColumns(auth: OAuth2Client, startIndex0: number, names: string[]): Promise<void> {
+/** Appends header names starting at `startIndex0` (0-based) to row 1, widening the tab's grid first if needed. */
+export async function appendHeaderColumns(
+  auth: OAuth2Client,
+  startIndex0: number,
+  names: string[],
+  tab: string = env.sheetTab,
+): Promise<void> {
   if (names.length === 0) return;
   const sheets = getSheetsClient(auth);
   const spreadsheetId = requireSheetId();
-  const tab = env.sheetTab;
+
+  const meta = await sheets.spreadsheets.get({ spreadsheetId });
+  const props = (meta.data.sheets ?? []).find((s) => s.properties?.title === tab)?.properties;
+  const columnCount = props?.gridProperties?.columnCount ?? 0;
+  const needed = startIndex0 + names.length;
+  if (props?.sheetId !== undefined && props.sheetId !== null && columnCount < needed) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: [{ appendDimension: { sheetId: props.sheetId, dimension: "COLUMNS", length: needed - columnCount } }],
+      },
+    });
+  }
+
   const startCol = columnLetter(startIndex0);
   const endCol = columnLetter(startIndex0 + names.length - 1);
   await sheets.spreadsheets.values.update({
@@ -88,11 +107,10 @@ export async function appendHeaderColumns(auth: OAuth2Client, startIndex0: numbe
   });
 }
 
-/** Duplicates the configured tab as `<tab>_backup_YYYYMMDD_HHmm` (IST). Throws on failure. */
-export async function backupJobsTab(auth: OAuth2Client): Promise<string> {
+/** Duplicates a tab as `<tab>_backup_YYYYMMDD_HHmm` (IST). Throws on failure. */
+export async function backupJobsTab(auth: OAuth2Client, tab: string = env.sheetTab): Promise<string> {
   const sheets = getSheetsClient(auth);
   const spreadsheetId = requireSheetId();
-  const tab = env.sheetTab;
 
   const meta = await sheets.spreadsheets.get({ spreadsheetId });
   const sheet = (meta.data.sheets ?? []).find((s) => s.properties?.title === tab);

@@ -66,6 +66,14 @@ describe("computeMigrationPlan", () => {
     expect(plan.emailedOnBackfills).toEqual([]);
   });
 
+  it("skips divider rows that have no company", () => {
+    const divider = BASE_HEADERS.map(() => "");
+    divider[0] = "── Run date: 03-Dec-2026 ──";
+    const plan = computeMigrationPlan(BASE_HEADERS, [divider]);
+    expect(plan.statusChanges).toEqual([]);
+    expect(plan.totalCellChanges).toBe(0);
+  });
+
   it("totals cell changes across Status and Emailed On", () => {
     const rows = [row({ Company: "Acme", Status: "emailed", "Date Added": "01-Jan-2026", Notes: "sent 2-Jan" })];
     const plan = computeMigrationPlan(BASE_HEADERS, rows);

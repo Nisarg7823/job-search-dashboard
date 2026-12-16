@@ -3,6 +3,7 @@ import { parseFlexibleDate } from "../dates";
 import type { CanonicalStatus } from "./status";
 
 export type Job = {
+  tab: string;
   rowIndex: number;
   num: string;
   company: string;
@@ -124,14 +125,25 @@ function isBlankRow(row: string[]): boolean {
   return row.every((c) => !c || !c.toString().trim());
 }
 
+/** A real job row has a Company; blank rows and monthly-tab run headings ("── Run date … ──") do not. */
+export function isJobRow(row: string[], headerIndex: Map<string, number>): boolean {
+  if (isBlankRow(row)) return false;
+  return cell(row, headerIndex, "Company") !== "";
+}
+
 /**
  * Parses one sheet row into a `Job`, given the header→index map from
  * `buildHeaderIndex`. `rowIndex` is the 2-based sheet row number (for
  * writes). Returns `null` for a fully blank row. Bad dates are kept as
  * `null` with a warning rather than dropping the row.
  */
-export function parseJobRow(row: string[], headerIndex: Map<string, number>, rowIndex: number): ParsedRow | null {
-  if (isBlankRow(row)) return null;
+export function parseJobRow(
+  row: string[],
+  headerIndex: Map<string, number>,
+  rowIndex: number,
+  tab = "",
+): ParsedRow | null {
+  if (!isJobRow(row, headerIndex)) return null;
 
   const warnings: string[] = [];
 
@@ -166,6 +178,7 @@ export function parseJobRow(row: string[], headerIndex: Map<string, number>, row
   }
 
   const job: Job = {
+    tab,
     rowIndex,
     num: cell(row, headerIndex, "#"),
     company: cell(row, headerIndex, "Company"),

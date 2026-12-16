@@ -176,7 +176,7 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
               </thead>
               <tbody>
                 {pageItems.map((j) => (
-                  <tr key={j.rowIndex} className="border-b border-neutral-100 dark:border-neutral-900">
+                  <tr key={`${j.tab}:${j.rowIndex}`} className="border-b border-neutral-100 dark:border-neutral-900">
                     <td className="px-2 py-2">{j.company}</td>
                     <td className="px-2 py-2">{j.role}</td>
                     <td className="px-2 py-2">{j.fit}</td>

@@ -23,3 +23,25 @@ export async function checkSheetsReachable(
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+export type SheetTable = {
+  headerRow: string[];
+  rows: string[][];
+};
+
+/** Reads the configured tab's header row and all data rows (row 2 onward), as raw strings. */
+export async function readJobsSheet(auth: OAuth2Client): Promise<SheetTable> {
+  const sheets = getSheetsClient(auth);
+  const spreadsheetId = requireSheetId();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `${env.sheetTab}!A1:ZZ`,
+    valueRenderOption: "UNFORMATTED_VALUE",
+  });
+  const values = res.data.values ?? [];
+  const [headerRow = [], ...rows] = values;
+  return {
+    headerRow: headerRow.map((h) => (h ?? "").toString()),
+    rows: rows.map((row) => row.map((c) => (c === null || c === undefined ? "" : c.toString()))),
+  };
+}

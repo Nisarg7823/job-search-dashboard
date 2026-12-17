@@ -19,6 +19,17 @@ function daysBetween(a: Date, b: Date): number {
   return Math.round((b.getTime() - a.getTime()) / 86_400_000);
 }
 
+/** A strong or good role is only worth chasing while it is this fresh. */
+export const UNTOUCHED_MAX_AGE_DAYS = 10;
+
+/** Strong/Good role, still "Not applied", never emailed, and added within the last 10 days. */
+export function isUntouchedGood(job: Job, now: Date): boolean {
+  if (job.fit !== "Strong" && job.fit !== "Good") return false;
+  if (job.status !== "Not applied" || job.emailedOn || !job.dateAdded) return false;
+  const ageDays = daysBetween(startOfIstDay(job.dateAdded), startOfIstDay(now));
+  return ageDays >= 0 && ageDays <= UNTOUCHED_MAX_AGE_DAYS;
+}
+
 export type Metrics = {
   added: number;
   emailed: number;
@@ -56,7 +67,7 @@ export function computeMetrics(jobs: Job[], range: DateRange, today: Date): Metr
     (j) => j.status === "Emailed" && j.followUpDue && j.followUpDue.getTime() <= todayStart.getTime(),
   ).length;
 
-  const untouchedGood = jobs.filter((j) => (j.fit === "Strong" || j.fit === "Good") && j.status === "Not applied").length;
+  const untouchedGood = jobs.filter((j) => isUntouchedGood(j, today)).length;
 
   const repliedRows = jobs.filter((j) => j.emailedOn && j.repliedOn);
   const avgDaysToReply =

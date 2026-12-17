@@ -6,6 +6,7 @@ import {
   computeDailySeries,
   computeMetrics,
   dateRangeForDays,
+  isUntouchedGood,
 } from "@/lib/jobs/metrics";
 
 let nextRow = 2;
@@ -87,9 +88,9 @@ describe("computeMetrics", () => {
     expect(m.replyRate).toBe(25);
   });
 
-  it("counts untouchedGood as Fit Strong/Good and status Not applied, regardless of range", () => {
+  it("counts untouchedGood as Strong/Good, Not applied and added within the last 10 days, regardless of range", () => {
     const m = computeMetrics(jobs, range, today);
-    expect(m.untouchedGood).toBe(2); // E (Strong) and F (Good), F is outside range but untouched is range-independent
+    expect(m.untouchedGood).toBe(1); // E; F is 18 days old so it is no longer worth chasing
   });
 
   it("counts followUpsDueToday as status Emailed with Follow-up Due <= today", () => {
@@ -181,5 +182,28 @@ describe("computeBreakdown", () => {
     const jobs: Job[] = [job({ track: "" })];
     const breakdown = computeBreakdown(jobs, "track");
     expect(breakdown[0].key).toBe("(blank)");
+  });
+});
+
+describe("isUntouchedGood", () => {
+  const now = d("20-Dec-2026");
+  const base = { fit: "Strong" as const, status: "Not applied", dateAdded: d("15-Dec-2026") };
+
+  it("accepts a recent Strong or Good role that has not been touched", () => {
+    expect(isUntouchedGood(job(base), now)).toBe(true);
+    expect(isUntouchedGood(job({ ...base, fit: "Good" }), now)).toBe(true);
+  });
+
+  it("keeps a role that is exactly 10 days old and drops one that is 11 days old", () => {
+    expect(isUntouchedGood(job({ ...base, dateAdded: d("10-Dec-2026") }), now)).toBe(true);
+    expect(isUntouchedGood(job({ ...base, dateAdded: d("09-Dec-2026") }), now)).toBe(false);
+  });
+
+  it("drops weaker fits, touched roles, emailed roles and roles with no date", () => {
+    expect(isUntouchedGood(job({ ...base, fit: "Check" }), now)).toBe(false);
+    expect(isUntouchedGood(job({ ...base, fit: "" }), now)).toBe(false);
+    expect(isUntouchedGood(job({ ...base, status: "Applied" }), now)).toBe(false);
+    expect(isUntouchedGood(job({ ...base, emailedOn: d("16-Dec-2026") }), now)).toBe(false);
+    expect(isUntouchedGood(job({ ...base, dateAdded: null }), now)).toBe(false);
   });
 });

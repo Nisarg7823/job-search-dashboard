@@ -81,21 +81,24 @@ Then visit `http://localhost:3000/api/health` — it should return:
 npm run migrate            # dry run — prints what it would change
 npm run migrate -- --apply # actually adds columns / normalizes statuses
 npm run sync                # one-off sync against Gmail
-npm run start:all           # builds + starts the app, and the daily sync scheduler, together
+npm run start:all           # starts the built app (run `npm run build` first); it syncs by itself
 ```
 
-`npm run start:all` runs two things side by side via `concurrently`:
-the production server (`npm run build && npm run start`) and the
-daily sync scheduler (`npm run sync:daily`, see below). Use `npm run dev`
-instead during day-to-day development — it does not run the scheduler.
+The app syncs Gmail into the sheet by itself while it is running, in both
+`npm run dev` and `npm start`: a scheduler starts with the server (via
+`instrumentation.ts`), runs 15 seconds after startup, then on `SYNC_CRON`
+(default every 15 minutes). The dashboard also reloads its data every 2 minutes,
+so new replies appear without a click. The **Sync now** button and the scheduler
+share one guarded run, so they never overlap. Look for `[auto-sync]` lines in the
+server output.
 
-## Scheduling the daily sync
+## Running the sync without the app
 
-`npm run sync:daily` (`scripts/sync-daily.ts`) is a long-running process:
+`npm run sync:daily` (`scripts/sync-daily.ts`) is only needed if you want syncing while the app is not running. It is a long-running process:
 it schedules `runSync` on the cron expression in `SYNC_CRON` (interpreted
 in `TZ_NAME`, both in `.env.local`), runs it once immediately on startup,
 and logs each run's summary to stdout. It keeps running as long as the
-process does — it's included in `npm run start:all` for that reason.
+process does.
 
 If you'd rather not keep a long-running process around, you can instead
 run `npm run sync` on a schedule you manage yourself:

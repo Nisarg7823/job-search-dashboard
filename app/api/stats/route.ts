@@ -6,7 +6,7 @@ import { previousEqualRange, resolveNamedRange, type NamedRange } from "@/lib/jo
 import { parseFlexibleDate } from "@/lib/dates";
 
 const NAMED_RANGES: NamedRange[] = ["today", "yesterday", "thisWeek", "last7", "last30", "allTime"];
-const BREAKDOWN_FIELDS: BreakdownField[] = ["fit", "track", "source", "workMode"];
+const BREAKDOWN_FIELDS: BreakdownField[] = ["fit", "track", "source", "workMode", "employmentType"];
 
 export async function GET(request: NextRequest) {
   let client;

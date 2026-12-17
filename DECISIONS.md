@@ -40,6 +40,22 @@ tradeoffs. Newest first.
   Trade-off: it only syncs while the app is running; `npm run sync:daily` remains for
   syncing without the app.
 
+## Grouped filters (Work Mode, Source, Employment)
+
+- The sheet's Work Mode and Source cells are free text (37 and 63 spellings), so
+  `lib/jobs/normalize.ts` groups them for the All roles filters and the Breakdowns. The
+  sheet is never rewritten.
+- **Work mode**: Remote, Hybrid, On-site, Not stated. Anything mentioning hybrid, or both
+  remote and on-site ("Remote or on-site"), is Hybrid. "Work from home" is Remote; walk-in
+  drives are On-site. "Full-time"/"Permanent" in that column are not a work mode.
+- **Source**: "Company listings" covers company careers pages, ATS boards (Lever, Greenhouse,
+  Ashby, Workable, Workday) and government sites. Every LinkedIn variant, jobs or posts, is
+  "LinkedIn". Other job boards keep their own name (Cutshort, Indeed, Hirist, Naukri, ...).
+- **Employment type** is a new filter and breakdown. The sheet has no such column, so it is
+  read from the Work Mode cell and the role title (Full-time/Permanent, Internship,
+  Contract, Part-time); everything else is "Not stated" rather than assumed. Adding an
+  "Employment Type" column to the sheet would make it complete.
+
 ## Phase 6
 
 - **`npm run sync:daily` (`scripts/sync-daily.ts`) uses `node-cron`**,

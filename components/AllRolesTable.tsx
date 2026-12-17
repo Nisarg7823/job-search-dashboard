@@ -2,7 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { formatDisplayDate } from "@/lib/dates";
-import { facetValue, type BreakdownField } from "@/lib/jobs/metrics";
+import {
+  AGE_OPTIONS,
+  facetValue,
+  matchesAge,
+  type AgeFilter,
+  type BreakdownField,
+} from "@/lib/jobs/metrics";
 import { NOT_STATED } from "@/lib/jobs/normalize";
 import type { Job } from "@/lib/jobs/parse";
 
@@ -72,6 +78,8 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
   const [workModeFilter, setWorkModeFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [employmentFilter, setEmploymentFilter] = useState("");
+  const [ageFilter, setAgeFilter] = useState<AgeFilter>("all");
+  const [now] = useState(() => new Date());
   const [sortKey, setSortKey] = useState<SortKey>("dateAdded");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -102,6 +110,7 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
     if (sourceFilter) result = result.filter((j) => facetValue(j, "source") === sourceFilter);
     if (employmentFilter)
       result = result.filter((j) => facetValue(j, "employmentType") === employmentFilter);
+    if (ageFilter !== "all") result = result.filter((j) => matchesAge(j, ageFilter, now));
 
     const sorted = [...result].sort((a, b) => {
       let cmp = 0;
@@ -122,6 +131,8 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
     workModeFilter,
     sourceFilter,
     employmentFilter,
+    ageFilter,
+    now,
     sortKey,
     sortDir,
   ]);
@@ -198,6 +209,20 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
             ))}
           </select>
         ))}
+        <select
+          value={ageFilter}
+          onChange={(e) => {
+            setAgeFilter(e.target.value as AgeFilter);
+            setPage(1);
+          }}
+          className="rounded-md border border-neutral-200 px-2 py-1 text-sm dark:border-neutral-800 dark:bg-neutral-950"
+        >
+          {AGE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           onClick={downloadCsv}

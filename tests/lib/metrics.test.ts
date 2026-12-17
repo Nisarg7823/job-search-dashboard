@@ -7,6 +7,7 @@ import {
   computeMetrics,
   dateRangeForDays,
   isUntouchedGood,
+  matchesAge,
 } from "@/lib/jobs/metrics";
 
 let nextRow = 2;
@@ -231,5 +232,34 @@ describe("isUntouchedGood", () => {
     expect(isUntouchedGood(job({ ...base, status: "Applied" }), now)).toBe(false);
     expect(isUntouchedGood(job({ ...base, emailedOn: d("16-Dec-2026") }), now)).toBe(false);
     expect(isUntouchedGood(job({ ...base, dateAdded: null }), now)).toBe(false);
+  });
+});
+
+describe("matchesAge", () => {
+  const now = d("20-Dec-2026");
+  const added = (s: string | null) => job({ dateAdded: s ? d(s) : null });
+
+  it("all matches everything, including rows with no date", () => {
+    expect(matchesAge(added(null), "all", now)).toBe(true);
+    expect(matchesAge(added("01-Jan-2026"), "all", now)).toBe(true);
+  });
+
+  it("1w keeps roles added in the last 7 days, 2w the last 14", () => {
+    expect(matchesAge(added("20-Dec-2026"), "1w", now)).toBe(true);
+    expect(matchesAge(added("13-Dec-2026"), "1w", now)).toBe(true);
+    expect(matchesAge(added("12-Dec-2026"), "1w", now)).toBe(false);
+    expect(matchesAge(added("06-Dec-2026"), "2w", now)).toBe(true);
+    expect(matchesAge(added("05-Dec-2026"), "2w", now)).toBe(false);
+  });
+
+  it("older keeps roles added more than 14 days ago", () => {
+    expect(matchesAge(added("06-Dec-2026"), "older", now)).toBe(false);
+    expect(matchesAge(added("05-Dec-2026"), "older", now)).toBe(true);
+  });
+
+  it("a row with no Date Added matches none of the time buckets", () => {
+    expect(matchesAge(added(null), "1w", now)).toBe(false);
+    expect(matchesAge(added(null), "2w", now)).toBe(false);
+    expect(matchesAge(added(null), "older", now)).toBe(false);
   });
 });

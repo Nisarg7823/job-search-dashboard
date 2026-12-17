@@ -20,6 +20,25 @@ function daysBetween(a: Date, b: Date): number {
   return Math.round((b.getTime() - a.getTime()) / 86_400_000);
 }
 
+export type AgeFilter = "all" | "1w" | "2w" | "older";
+
+export const AGE_OPTIONS: { value: AgeFilter; label: string }[] = [
+  { value: "all", label: "Added: any time" },
+  { value: "1w", label: "Last 1 week" },
+  { value: "2w", label: "Last 2 weeks" },
+  { value: "older", label: "Older than 2 weeks" },
+];
+
+/** Filters by Date Added. A row with no date only shows under "any time". */
+export function matchesAge(job: Job, age: AgeFilter, now: Date): boolean {
+  if (age === "all") return true;
+  if (!job.dateAdded) return false;
+  const ageDays = daysBetween(startOfIstDay(job.dateAdded), startOfIstDay(now));
+  if (age === "1w") return ageDays <= 7;
+  if (age === "2w") return ageDays <= 14;
+  return ageDays > 14;
+}
+
 /** A strong or good role is only worth chasing while it is this fresh. */
 export const UNTOUCHED_MAX_AGE_DAYS = 10;
 

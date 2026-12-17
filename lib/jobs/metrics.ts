@@ -1,4 +1,5 @@
 import { addDays, istDateKey, startOfIstDay } from "../dates";
+import { normalizeEmploymentType, normalizeSource, normalizeWorkMode } from "./normalize";
 import type { Job } from "./parse";
 
 /** `end` is exclusive — `[start, end)`. */
@@ -53,7 +54,9 @@ export function computeMetrics(jobs: Job[], range: DateRange, today: Date): Metr
   const emailed = emailedCohort.length;
 
   const applied = jobs.filter(
-    (j) => inRange(j.appliedOn, range) || (j.status === "Applied" && !j.appliedOn && inRange(j.dateAdded, range)),
+    (j) =>
+      inRange(j.appliedOn, range) ||
+      (j.status === "Applied" && !j.appliedOn && inRange(j.dateAdded, range)),
   ).length;
 
   const replied = jobs.filter((j) => inRange(j.repliedOn, range)).length;
@@ -64,7 +67,8 @@ export function computeMetrics(jobs: Job[], range: DateRange, today: Date): Metr
   const replyRate = emailed > 0 ? Math.round((repliedInCohort / emailed) * 100) : 0;
 
   const followUpsDueToday = jobs.filter(
-    (j) => j.status === "Emailed" && j.followUpDue && j.followUpDue.getTime() <= todayStart.getTime(),
+    (j) =>
+      j.status === "Emailed" && j.followUpDue && j.followUpDue.getTime() <= todayStart.getTime(),
   ).length;
 
   const untouchedGood = jobs.filter((j) => isUntouchedGood(j, today)).length;
@@ -72,13 +76,30 @@ export function computeMetrics(jobs: Job[], range: DateRange, today: Date): Metr
   const repliedRows = jobs.filter((j) => j.emailedOn && j.repliedOn);
   const avgDaysToReply =
     repliedRows.length > 0
-      ? repliedRows.reduce((sum, j) => sum + daysBetween(j.emailedOn!, j.repliedOn!), 0) / repliedRows.length
+      ? repliedRows.reduce((sum, j) => sum + daysBetween(j.emailedOn!, j.repliedOn!), 0) /
+        repliedRows.length
       : null;
 
-  return { added, emailed, applied, replied, bounced, replyRate, followUpsDueToday, untouchedGood, avgDaysToReply };
+  return {
+    added,
+    emailed,
+    applied,
+    replied,
+    bounced,
+    replyRate,
+    followUpsDueToday,
+    untouchedGood,
+    avgDaysToReply,
+  };
 }
 
-export type DailyPoint = { date: string; added: number; emailed: number; applied: number; replied: number };
+export type DailyPoint = {
+  date: string;
+  added: number;
+  emailed: number;
+  applied: number;
+  replied: number;
+};
 
 /** Per-IST-day counts for the last `days` days, ending on `today`. */
 export function computeDailySeries(jobs: Job[], days: number, today: Date): DailyPoint[] {
@@ -100,7 +121,23 @@ export function computeDailySeries(jobs: Job[], days: number, today: Date): Dail
   return points;
 }
 
-export type BreakdownField = "fit" | "track" | "source" | "workMode";
+export type BreakdownField = "fit" | "track" | "source" | "workMode" | "employmentType";
+
+/** The grouped value a job has for a field: Work Mode, Source and Employment type are normalized. */
+export function facetValue(job: Job, field: BreakdownField): string {
+  switch (field) {
+    case "workMode":
+      return normalizeWorkMode(job.workMode);
+    case "source":
+      return normalizeSource(job.source);
+    case "employmentType":
+      return normalizeEmploymentType(job);
+    default: {
+      const raw = job[field];
+      return raw && raw.trim() ? raw : "(blank)";
+    }
+  }
+}
 
 export type Breakdown = { key: string; count: number; replyRate: number };
 
@@ -108,8 +145,7 @@ export type Breakdown = { key: string; count: number; replyRate: number };
 export function computeBreakdown(jobs: Job[], field: BreakdownField): Breakdown[] {
   const groups = new Map<string, Job[]>();
   for (const job of jobs) {
-    const raw = job[field];
-    const key = raw && raw.trim() ? raw : "(blank)";
+    const key = facetValue(job, field);
     const group = groups.get(key) ?? [];
     group.push(job);
     groups.set(key, group);

@@ -56,7 +56,13 @@ export const REQUIRED_HEADERS = [
 ] as const;
 
 /** Columns this project adds if missing (§2.2). */
-export const ADDED_HEADERS = ["Emailed On", "Replied On", "Follow-up Due", "Last Synced", "Gmail Thread"] as const;
+export const ADDED_HEADERS = [
+  "Emailed On",
+  "Replied On",
+  "Follow-up Due",
+  "Last Synced",
+  "Gmail Thread",
+] as const;
 
 const emailSchema = z.string().email();
 
@@ -110,7 +116,9 @@ function indexOf(headerIndex: Map<string, number>, name: string): number | undef
 export function requireHeaderIndex(headerIndex: Map<string, number>, name: string): number {
   const i = indexOf(headerIndex, name);
   if (i === undefined) {
-    throw new MissingHeaderError(`Required column "${name}" was not found in the sheet header row.`);
+    throw new MissingHeaderError(
+      `Required column "${name}" was not found in the sheet header row.`,
+    );
   }
   return i;
 }

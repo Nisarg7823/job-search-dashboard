@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { formatDisplayDate } from "@/lib/dates";
+import { facetValue, type BreakdownField } from "@/lib/jobs/metrics";
+import { NOT_STATED } from "@/lib/jobs/normalize";
 import type { Job } from "@/lib/jobs/parse";
 
 const PAGE_SIZE = 50;
@@ -14,7 +16,17 @@ function csvEscape(value: string): string {
 }
 
 function toCsv(jobs: Job[]): string {
-  const headers = ["Company", "Role", "Track", "Location", "Fit", "Status", "Source", "Date Added", "Link"];
+  const headers = [
+    "Company",
+    "Role",
+    "Track",
+    "Location",
+    "Fit",
+    "Status",
+    "Source",
+    "Date Added",
+    "Link",
+  ];
   const lines = [headers.join(",")];
   for (const j of jobs) {
     lines.push(
@@ -36,6 +48,22 @@ function toCsv(jobs: Job[]): string {
   return lines.join("\n");
 }
 
+/** Distinct grouped values, most common first, with "Not stated" last. */
+function sortedFacet(jobs: Job[], field: BreakdownField): string[] {
+  const counts = new Map<string, number>();
+  for (const j of jobs) {
+    const v = facetValue(j, field);
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => {
+      if (a[0] === NOT_STATED) return 1;
+      if (b[0] === NOT_STATED) return -1;
+      return b[1] - a[1];
+    })
+    .map(([value]) => value);
+}
+
 export function AllRolesTable({ jobs }: { jobs: Job[] }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -43,6 +71,7 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
   const [trackFilter, setTrackFilter] = useState("");
   const [workModeFilter, setWorkModeFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [employmentFilter, setEmploymentFilter] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("dateAdded");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -52,8 +81,9 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
       status: [...new Set(jobs.map((j) => j.status).filter(Boolean))].sort(),
       fit: [...new Set(jobs.map((j) => j.fit).filter(Boolean))].sort(),
       track: [...new Set(jobs.map((j) => j.track).filter(Boolean))].sort(),
-      workMode: [...new Set(jobs.map((j) => j.workMode).filter(Boolean))].sort(),
-      source: [...new Set(jobs.map((j) => j.source).filter(Boolean))].sort(),
+      workMode: sortedFacet(jobs, "workMode"),
+      source: sortedFacet(jobs, "source"),
+      employmentType: sortedFacet(jobs, "employmentType"),
     }),
     [jobs],
   );
@@ -61,12 +91,17 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     let result = jobs;
-    if (q) result = result.filter((j) => j.company.toLowerCase().includes(q) || j.role.toLowerCase().includes(q));
+    if (q)
+      result = result.filter(
+        (j) => j.company.toLowerCase().includes(q) || j.role.toLowerCase().includes(q),
+      );
     if (statusFilter) result = result.filter((j) => j.status === statusFilter);
     if (fitFilter) result = result.filter((j) => j.fit === fitFilter);
     if (trackFilter) result = result.filter((j) => j.track === trackFilter);
-    if (workModeFilter) result = result.filter((j) => j.workMode === workModeFilter);
-    if (sourceFilter) result = result.filter((j) => j.source === sourceFilter);
+    if (workModeFilter) result = result.filter((j) => facetValue(j, "workMode") === workModeFilter);
+    if (sourceFilter) result = result.filter((j) => facetValue(j, "source") === sourceFilter);
+    if (employmentFilter)
+      result = result.filter((j) => facetValue(j, "employmentType") === employmentFilter);
 
     const sorted = [...result].sort((a, b) => {
       let cmp = 0;
@@ -78,7 +113,18 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
       return sortDir === "asc" ? cmp : -cmp;
     });
     return sorted;
-  }, [jobs, search, statusFilter, fitFilter, trackFilter, workModeFilter, sourceFilter, sortKey, sortDir]);
+  }, [
+    jobs,
+    search,
+    statusFilter,
+    fitFilter,
+    trackFilter,
+    workModeFilter,
+    sourceFilter,
+    employmentFilter,
+    sortKey,
+    sortDir,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageSafe = Math.min(page, totalPages);
@@ -125,13 +171,16 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
           }}
           className="rounded-md border border-neutral-200 px-2 py-1 text-sm dark:border-neutral-800 dark:bg-neutral-950"
         />
-        {([
-          ["Status", statusFilter, setStatusFilter, options.status],
-          ["Fit", fitFilter, setFitFilter, options.fit],
-          ["Track", trackFilter, setTrackFilter, options.track],
-          ["Work Mode", workModeFilter, setWorkModeFilter, options.workMode],
-          ["Source", sourceFilter, setSourceFilter, options.source],
-        ] as const).map(([label, value, setValue, opts]) => (
+        {(
+          [
+            ["Status", statusFilter, setStatusFilter, options.status],
+            ["Fit", fitFilter, setFitFilter, options.fit],
+            ["Track", trackFilter, setTrackFilter, options.track],
+            ["Work Mode", workModeFilter, setWorkModeFilter, options.workMode],
+            ["Employment", employmentFilter, setEmploymentFilter, options.employmentType],
+            ["Source", sourceFilter, setSourceFilter, options.source],
+          ] as const
+        ).map(([label, value, setValue, opts]) => (
           <select
             key={label}
             value={value}
@@ -167,7 +216,11 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
               <thead>
                 <tr className="border-b border-neutral-200 text-left text-neutral-500 dark:border-neutral-800">
                   {columns.map((c) => (
-                    <th key={c.key} className="cursor-pointer px-2 py-2 font-medium" onClick={() => toggleSort(c.key)}>
+                    <th
+                      key={c.key}
+                      className="cursor-pointer px-2 py-2 font-medium"
+                      onClick={() => toggleSort(c.key)}
+                    >
                       {c.label} {sortKey === c.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
                     </th>
                   ))}
@@ -176,15 +229,25 @@ export function AllRolesTable({ jobs }: { jobs: Job[] }) {
               </thead>
               <tbody>
                 {pageItems.map((j) => (
-                  <tr key={`${j.tab}:${j.rowIndex}`} className="border-b border-neutral-100 dark:border-neutral-900">
+                  <tr
+                    key={`${j.tab}:${j.rowIndex}`}
+                    className="border-b border-neutral-100 dark:border-neutral-900"
+                  >
                     <td className="px-2 py-2">{j.company}</td>
                     <td className="px-2 py-2">{j.role}</td>
                     <td className="px-2 py-2">{j.fit}</td>
                     <td className="px-2 py-2">{j.status}</td>
-                    <td className="px-2 py-2">{j.dateAdded ? formatDisplayDate(j.dateAdded) : "—"}</td>
+                    <td className="px-2 py-2">
+                      {j.dateAdded ? formatDisplayDate(j.dateAdded) : "—"}
+                    </td>
                     <td className="px-2 py-2">
                       {j.link ? (
-                        <a href={j.link} target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400">
+                        <a
+                          href={j.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-600 dark:text-blue-400"
+                        >
                           Open ↗
                         </a>
                       ) : (

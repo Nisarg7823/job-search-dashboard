@@ -1,6 +1,12 @@
 import { formatDDMonYYYY, istYear, parseFlexibleDate } from "../dates";
 import { extractEmailedDateFromNotes } from "./notes";
-import { ADDED_HEADERS, REQUIRED_HEADERS, buildHeaderIndex, isJobRow, requireHeaderIndex } from "./parse";
+import {
+  ADDED_HEADERS,
+  REQUIRED_HEADERS,
+  buildHeaderIndex,
+  isJobRow,
+  requireHeaderIndex,
+} from "./parse";
 import { classifyStatus } from "./status";
 
 export type StatusChange = { rowIndex: number; oldValue: string; newValue: string };
@@ -44,7 +50,8 @@ export function computeMigrationPlan(headerRow: string[], rows: string[][]): Mig
       statusChanges.push({ rowIndex, oldValue: rawStatus, newValue: classified });
     }
 
-    const existingEmailedOn = emailedOnIdx !== undefined ? (row[emailedOnIdx] ?? "").toString().trim() : "";
+    const existingEmailedOn =
+      emailedOnIdx !== undefined ? (row[emailedOnIdx] ?? "").toString().trim() : "";
     if (!existingEmailedOn) {
       const rawDateAdded = (row[dateAddedIdx] ?? "").toString().trim();
       const dateAdded = parseFlexibleDate(rawDateAdded);

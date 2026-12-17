@@ -10,6 +10,7 @@ import {
   isUntouchedGood,
   UNTOUCHED_MAX_AGE_DAYS,
   type Breakdown,
+  type BreakdownField,
   type Metrics,
 } from "@/lib/jobs/metrics";
 import type { NamedRange } from "@/lib/jobs/range";
@@ -25,7 +26,7 @@ type StatsResponse = {
   current: Metrics;
   previous: Metrics;
   dailySeries: { date: string; added: number; emailed: number; applied: number; replied: number }[];
-  breakdowns: Record<"fit" | "track" | "source" | "workMode", Breakdown[]>;
+  breakdowns: Record<BreakdownField, Breakdown[]>;
 };
 
 type TabId = "overview" | "replies" | "untouched" | "breakdowns" | "all";
@@ -406,10 +407,12 @@ export function DashboardClient() {
               <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
                 Breakdowns
               </h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {(["fit", "track", "source", "workMode"] as const).map((field) => (
-                  <BreakdownTable key={field} title={field} rows={stats.breakdowns[field]} />
-                ))}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                {(["fit", "track", "source", "workMode", "employmentType"] as const).map(
+                  (field) => (
+                    <BreakdownTable key={field} title={field} rows={stats.breakdowns[field]} />
+                  ),
+                )}
               </div>
             </section>
           )}
@@ -454,7 +457,12 @@ function KpiCardGroup({ current, previous }: { current: Metrics; previous: Metri
 
 function BreakdownTable({ title, rows }: { title: string; rows: Breakdown[] }) {
   const sorted = [...rows].sort((a, b) => b.count - a.count).slice(0, 8);
-  const label = title === "workMode" ? "Work Mode" : title[0].toUpperCase() + title.slice(1);
+  const label =
+    title === "workMode"
+      ? "Work Mode"
+      : title === "employmentType"
+        ? "Employment type"
+        : title[0].toUpperCase() + title.slice(1);
   return (
     <div className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
       <h3 className="mb-2 text-xs font-medium text-neutral-500">{label}</h3>

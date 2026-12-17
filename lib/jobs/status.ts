@@ -40,7 +40,11 @@ export function classifyText(raw: string): CanonicalStatus | "unmapped" {
   const value = raw.trim().toLowerCase();
   if (!value) return "Not applied";
   if (value.includes("interview")) return "Interview";
-  if (value.includes("reject") || value.includes("not moving forward") || value.includes("regret")) {
+  if (
+    value.includes("reject") ||
+    value.includes("not moving forward") ||
+    value.includes("regret")
+  ) {
     return "Rejected";
   }
   if (value.includes("repl")) return "Replied";

@@ -178,6 +178,32 @@ describe("computeBreakdown", () => {
     expect(fde.replyRate).toBe(100);
   });
 
+  it("groups messy source and work mode spellings into one bucket each", () => {
+    const jobs: Job[] = [
+      job({ source: "LinkedIn (24h)", workMode: "Hybrid (3 days office)" }),
+      job({ source: "LinkedIn Post", workMode: "Hybrid (office 25%+)" }),
+      job({ source: "Company careers page (Ashby)", workMode: "Remote only" }),
+    ];
+    const bySource = computeBreakdown(jobs, "source");
+    expect(bySource.find((b) => b.key === "LinkedIn")?.count).toBe(2);
+    expect(bySource.find((b) => b.key === "Company listings")?.count).toBe(1);
+    const byMode = computeBreakdown(jobs, "workMode");
+    expect(byMode.find((b) => b.key === "Hybrid")?.count).toBe(2);
+    expect(byMode.find((b) => b.key === "Remote")?.count).toBe(1);
+  });
+
+  it("breaks down by employment type", () => {
+    const jobs: Job[] = [
+      job({ workMode: "Full-time", role: "SDE" }),
+      job({ workMode: "Remote", role: "AI Intern" }),
+      job({ workMode: "Remote", role: "SDE" }),
+    ];
+    const byType = computeBreakdown(jobs, "employmentType");
+    expect(byType.find((b) => b.key === "Full-time")?.count).toBe(1);
+    expect(byType.find((b) => b.key === "Internship")?.count).toBe(1);
+    expect(byType.find((b) => b.key === "Not stated")?.count).toBe(1);
+  });
+
   it("labels a blank value distinctly", () => {
     const jobs: Job[] = [job({ track: "" })];
     const breakdown = computeBreakdown(jobs, "track");

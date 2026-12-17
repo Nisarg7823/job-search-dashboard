@@ -36,7 +36,7 @@ export const env = {
   sheetTabs: readTabs(),
   tzName: process.env.TZ_NAME ?? "Asia/Kolkata",
   followUpDays: readNumber("FOLLOWUP_DAYS", 5),
-  syncCron: process.env.SYNC_CRON ?? "0 9 * * *",
+  syncCron: process.env.SYNC_CRON ?? "*/15 * * * *",
   gmailLookbackDays: readNumber("GMAIL_LOOKBACK_DAYS", 120),
   myEmail: process.env.MY_EMAIL ?? "",
 };

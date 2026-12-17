@@ -25,6 +25,21 @@ tradeoffs. Newest first.
   rather than aborting the run; the primary tab still fails loudly as before.
 - Row keys in the UI are `tab:row`, because row numbers now repeat across tabs.
 
+## Dashboard tabs, fresh-only untouched list, automatic sync
+
+- **Tabs instead of one long page**: Overview (KPIs, follow-ups, chart, Sent mail),
+  Recent replies, Untouched good roles, Breakdowns, All roles. The selected tab is kept in
+  the URL hash. Recent replies now lists the last 50, not 10.
+- **Untouched good roles** means Fit Strong or Good, status "Not applied", never emailed,
+  and added within the last 10 days (`isUntouchedGood`, `UNTOUCHED_MAX_AGE_DAYS`). Roles with
+  no Date Added are excluded because their age is unknown. The KPI count uses the same rule.
+- **Sync runs inside the server** (`instrumentation.ts` -> `lib/sync/scheduler.ts`) instead
+  of needing `npm run sync`. Default `SYNC_CRON` is every 15 minutes, with a first run 15
+  seconds after startup. `runSyncGuarded` makes the scheduler and the Sync now button share
+  one run, and clears the jobs and sent caches afterwards. The page re-fetches every 2 minutes.
+  Trade-off: it only syncs while the app is running; `npm run sync:daily` remains for
+  syncing without the app.
+
 ## Phase 6
 
 - **`npm run sync:daily` (`scripts/sync-daily.ts`) uses `node-cron`**,

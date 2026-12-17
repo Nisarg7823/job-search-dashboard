@@ -6,7 +6,12 @@ import Link from "next/link";
 import { formatDisplayDate } from "@/lib/dates";
 import { parseClientJob, type JobDTO } from "@/lib/client/job";
 import type { Job } from "@/lib/jobs/parse";
-import type { Breakdown, Metrics } from "@/lib/jobs/metrics";
+import {
+  isUntouchedGood,
+  UNTOUCHED_MAX_AGE_DAYS,
+  type Breakdown,
+  type Metrics,
+} from "@/lib/jobs/metrics";
 import type { NamedRange } from "@/lib/jobs/range";
 import { AllRolesTable } from "./AllRolesTable";
 import { CopyFollowUpButton } from "./CopyFollowUpButton";
@@ -22,6 +27,9 @@ type StatsResponse = {
   dailySeries: { date: string; added: number; emailed: number; applied: number; replied: number }[];
   breakdowns: Record<"fit" | "track" | "source" | "workMode", Breakdown[]>;
 };
+
+type TabId = "overview" | "replies" | "untouched" | "breakdowns" | "all";
+const TAB_IDS: TabId[] = ["overview", "replies", "untouched", "breakdowns", "all"];
 
 const RANGE_OPTIONS: { value: NamedRange; label: string }[] = [
   { value: "today", label: "Today" },
@@ -54,6 +62,17 @@ export function DashboardClient() {
   const [range, setRange] = useState<NamedRange>("last30");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTabState] = useState<TabId>("overview");
+
+  useEffect(() => {
+    const fromHash = window.location.hash.replace("#", "") as TabId;
+    if (TAB_IDS.includes(fromHash)) setTabState(fromHash);
+  }, []);
+
+  const setTab = useCallback((next: TabId) => {
+    setTabState(next);
+    window.history.replaceState(null, "", `#${next}`);
+  }, []);
 
   const loadJobs = useCallback(async (fresh = false) => {
     const res = await fetch(`/api/jobs${fresh ? "?fresh=1" : ""}`);
@@ -78,6 +97,15 @@ export function DashboardClient() {
   }, [loadJobs, loadStats, range]);
 
   const today = useMemo(() => new Date(), []);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      loadJobs(true)
+        .then(() => loadStats(range))
+        .catch(() => {});
+    }, 2 * 60_000);
+    return () => clearInterval(id);
+  }, [loadJobs, loadStats, range]);
 
   const lastSyncedAt = useMemo(() => {
     if (!jobs) return null;
@@ -107,18 +135,26 @@ export function DashboardClient() {
     return jobs
       .filter((j) => j.repliedOn)
       .sort((a, b) => (b.repliedOn?.getTime() ?? 0) - (a.repliedOn?.getTime() ?? 0))
-      .slice(0, 10);
+      .slice(0, 50);
   }, [jobs]);
 
   const untouchedGood = useMemo(() => {
     if (!jobs) return [];
     return jobs
-      .filter((j) => (j.fit === "Strong" || j.fit === "Good") && j.status === "Not applied")
+      .filter((j) => isUntouchedGood(j, today))
       .sort((a, b) => {
         if (a.fit !== b.fit) return a.fit === "Strong" ? -1 : 1;
         return (b.dateAdded?.getTime() ?? 0) - (a.dateAdded?.getTime() ?? 0);
       });
-  }, [jobs]);
+  }, [jobs, today]);
+
+  const tabs: { id: TabId; label: string }[] = [
+    { id: "overview", label: "Overview" },
+    { id: "replies", label: `Recent replies${jobs ? ` (${recentReplies.length})` : ""}` },
+    { id: "untouched", label: `Untouched good roles${jobs ? ` (${untouchedGood.length})` : ""}` },
+    { id: "breakdowns", label: "Breakdowns" },
+    { id: "all", label: `All roles${jobs ? ` (${jobs.length})` : ""}` },
+  ];
 
   if (error) {
     return (
@@ -167,6 +203,22 @@ export function DashboardClient() {
         </div>
       </header>
 
+      <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-800">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`border-b-2 px-3 py-2 text-sm whitespace-nowrap ${
+              tab === t.id
+                ? "border-neutral-900 font-medium text-neutral-900 dark:border-neutral-100 dark:text-neutral-100"
+                : "border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
       {loading && !jobs ? (
         <div className="space-y-4">
           {[0, 1, 2].map((i) => (
@@ -178,60 +230,126 @@ export function DashboardClient() {
         </div>
       ) : (
         <div className="space-y-8">
-          {stats && (
-            <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <KpiCardGroup current={stats.current} previous={stats.previous} />
-            </section>
+          {tab === "overview" && (
+            <>
+              {stats && (
+                <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                  <KpiCardGroup current={stats.current} previous={stats.previous} />
+                </section>
+              )}
+
+              <section>
+                <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                  Follow-ups due
+                </h2>
+                {followUpsDue.length === 0 ? (
+                  <p className="text-sm text-neutral-500">No follow-ups due today.</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-neutral-200 text-left text-neutral-500 dark:border-neutral-800">
+                          <th className="px-3 py-2 font-medium">Company / Role</th>
+                          <th className="px-3 py-2 font-medium">Contact</th>
+                          <th className="px-3 py-2 font-medium">Emailed On</th>
+                          <th className="px-3 py-2 font-medium">Days since</th>
+                          <th className="px-3 py-2 font-medium">Due</th>
+                          <th className="px-3 py-2 font-medium">Links</th>
+                          <th className="px-3 py-2 font-medium" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {followUpsDue.map((j) => {
+                          const daysSince = j.emailedOn
+                            ? Math.round((today.getTime() - j.emailedOn.getTime()) / 86_400_000)
+                            : null;
+                          const overdue = j.followUpDue
+                            ? j.followUpDue.getTime() < today.getTime()
+                            : false;
+                          return (
+                            <tr
+                              key={`${j.tab}:${j.rowIndex}`}
+                              className="border-b border-neutral-100 dark:border-neutral-900"
+                            >
+                              <td className="px-3 py-2">
+                                <RoleLink job={j} />
+                              </td>
+                              <td className="px-3 py-2">{j.contactEmails[0] ?? "—"}</td>
+                              <td className="px-3 py-2">
+                                {j.emailedOn ? formatDisplayDate(j.emailedOn) : "—"}
+                              </td>
+                              <td className="px-3 py-2">{daysSince ?? "—"}</td>
+                              <td
+                                className={`px-3 py-2 ${overdue ? "font-medium text-rose-600 dark:text-rose-400" : ""}`}
+                              >
+                                {j.followUpDue ? formatDisplayDate(j.followUpDue) : "—"}
+                              </td>
+                              <td className="px-3 py-2">
+                                {j.gmailThread && (
+                                  <a
+                                    href={j.gmailThread}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-blue-600 dark:text-blue-400"
+                                  >
+                                    Gmail ↗
+                                  </a>
+                                )}
+                              </td>
+                              <td className="px-3 py-2">
+                                <CopyFollowUpButton
+                                  role={j.role}
+                                  company={j.company}
+                                  link={j.link}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                  Daily activity
+                </h2>
+                {stats && <DailyActivityChart data={stats.dailySeries} />}
+              </section>
+
+              <SentMailSection />
+            </>
           )}
 
-          <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-              Follow-ups due
-            </h2>
-            {followUpsDue.length === 0 ? (
-              <p className="text-sm text-neutral-500">No follow-ups due today.</p>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-neutral-200 text-left text-neutral-500 dark:border-neutral-800">
-                      <th className="px-3 py-2 font-medium">Company / Role</th>
-                      <th className="px-3 py-2 font-medium">Contact</th>
-                      <th className="px-3 py-2 font-medium">Emailed On</th>
-                      <th className="px-3 py-2 font-medium">Days since</th>
-                      <th className="px-3 py-2 font-medium">Due</th>
-                      <th className="px-3 py-2 font-medium">Links</th>
-                      <th className="px-3 py-2 font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {followUpsDue.map((j) => {
-                      const daysSince = j.emailedOn
-                        ? Math.round((today.getTime() - j.emailedOn.getTime()) / 86_400_000)
+          {tab === "replies" && (
+            <section>
+              <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                Recent replies
+              </h2>
+              {recentReplies.length === 0 ? (
+                <p className="text-sm text-neutral-500">No replies yet.</p>
+              ) : (
+                <ul className="divide-y divide-neutral-100 dark:divide-neutral-900">
+                  {recentReplies.map((j) => {
+                    const days =
+                      j.emailedOn && j.repliedOn
+                        ? Math.round((j.repliedOn.getTime() - j.emailedOn.getTime()) / 86_400_000)
                         : null;
-                      const overdue = j.followUpDue
-                        ? j.followUpDue.getTime() < today.getTime()
-                        : false;
-                      return (
-                        <tr
-                          key={`${j.tab}:${j.rowIndex}`}
-                          className="border-b border-neutral-100 dark:border-neutral-900"
-                        >
-                          <td className="px-3 py-2">
-                            <RoleLink job={j} />
-                          </td>
-                          <td className="px-3 py-2">{j.contactEmails[0] ?? "—"}</td>
-                          <td className="px-3 py-2">
-                            {j.emailedOn ? formatDisplayDate(j.emailedOn) : "—"}
-                          </td>
-                          <td className="px-3 py-2">{daysSince ?? "—"}</td>
-                          <td
-                            className={`px-3 py-2 ${overdue ? "font-medium text-rose-600 dark:text-rose-400" : ""}`}
-                          >
-                            {j.followUpDue ? formatDisplayDate(j.followUpDue) : "—"}
-                          </td>
-                          <td className="px-3 py-2">
-                            {j.gmailThread && (
+                    return (
+                      <li
+                        key={`${j.tab}:${j.rowIndex}`}
+                        className="flex items-center justify-between gap-2 py-2 text-sm"
+                      >
+                        <RoleLink job={j} />
+                        <span className="shrink-0 text-xs text-neutral-500">
+                          {j.repliedOn ? formatDisplayDate(j.repliedOn) : ""} ·{" "}
+                          {days != null ? `${days}d` : ""} · {j.status}
+                          {j.gmailThread && (
+                            <>
+                              {" "}
+                              ·{" "}
                               <a
                                 href={j.gmailThread}
                                 target="_blank"
@@ -240,97 +358,50 @@ export function DashboardClient() {
                               >
                                 Gmail ↗
                               </a>
-                            )}
-                          </td>
-                          <td className="px-3 py-2">
-                            <CopyFollowUpButton role={j.role} company={j.company} link={j.link} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+                            </>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
 
-          <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-              Daily activity
-            </h2>
-            {stats && <DailyActivityChart data={stats.dailySeries} />}
-          </section>
-
-          <SentMailSection />
-
-          <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-              Recent replies
-            </h2>
-            {recentReplies.length === 0 ? (
-              <p className="text-sm text-neutral-500">No replies yet.</p>
-            ) : (
-              <ul className="divide-y divide-neutral-100 dark:divide-neutral-900">
-                {recentReplies.map((j) => {
-                  const days =
-                    j.emailedOn && j.repliedOn
-                      ? Math.round((j.repliedOn.getTime() - j.emailedOn.getTime()) / 86_400_000)
-                      : null;
-                  return (
+          {tab === "untouched" && (
+            <section>
+              <h2 className="mb-1 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                Untouched good roles
+              </h2>
+              <p className="mb-2 text-xs text-neutral-500">
+                Strong or Good fit, added in the last {UNTOUCHED_MAX_AGE_DAYS} days, not emailed or
+                applied yet.
+              </p>
+              {untouchedGood.length === 0 ? (
+                <p className="text-sm text-neutral-500">
+                  Nothing fresh and good-fit left untouched.
+                </p>
+              ) : (
+                <ul className="divide-y divide-neutral-100 dark:divide-neutral-900">
+                  {untouchedGood.map((j) => (
                     <li
                       key={`${j.tab}:${j.rowIndex}`}
                       className="flex items-center justify-between gap-2 py-2 text-sm"
                     >
                       <RoleLink job={j} />
                       <span className="shrink-0 text-xs text-neutral-500">
-                        {j.repliedOn ? formatDisplayDate(j.repliedOn) : ""} ·{" "}
-                        {days != null ? `${days}d` : ""} · {j.status}
-                        {j.gmailThread && (
-                          <>
-                            {" "}
-                            ·{" "}
-                            <a
-                              href={j.gmailThread}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 dark:text-blue-400"
-                            >
-                              Gmail ↗
-                            </a>
-                          </>
-                        )}
+                        {j.fit} · added {j.dateAdded ? formatDisplayDate(j.dateAdded) : "—"} ·{" "}
+                        {j.contactEmails.length > 0 ? "has contact" : "no contact"}
                       </span>
                     </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
-          <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-              Untouched good roles
-            </h2>
-            {untouchedGood.length === 0 ? (
-              <p className="text-sm text-neutral-500">Nothing good-fit left untouched.</p>
-            ) : (
-              <ul className="divide-y divide-neutral-100 dark:divide-neutral-900">
-                {untouchedGood.map((j) => (
-                  <li
-                    key={`${j.tab}:${j.rowIndex}`}
-                    className="flex items-center justify-between gap-2 py-2 text-sm"
-                  >
-                    <RoleLink job={j} />
-                    <span className="shrink-0 text-xs text-neutral-500">
-                      {j.fit} · {j.contactEmails.length > 0 ? "has contact" : "no contact"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {stats && (
+          {tab === "breakdowns" && stats && (
             <section>
               <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
                 Breakdowns
@@ -343,12 +414,14 @@ export function DashboardClient() {
             </section>
           )}
 
-          <section>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-              All roles
-            </h2>
-            {jobs && <AllRolesTable jobs={jobs} />}
-          </section>
+          {tab === "all" && (
+            <section>
+              <h2 className="mb-2 text-sm font-semibold text-neutral-700 dark:text-neutral-300">
+                All roles
+              </h2>
+              {jobs && <AllRolesTable jobs={jobs} />}
+            </section>
+          )}
         </div>
       )}
 
